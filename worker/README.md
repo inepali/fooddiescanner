@@ -12,7 +12,7 @@ Unset `RENDER_WORKER_URL` on Vercel to render on Vercel again.
 ## One-time setup
 
 ```bash
-PROJECT=your-gcp-project
+PROJECT=fooddiescanner-515117
 REGION=us-east1                      # close to Vercel's iad1
 IMAGE=$REGION-docker.pkg.dev/$PROJECT/fooddie/render-worker
 SECRET=$(openssl rand -hex 32)       # keep this; Vercel needs the same value
