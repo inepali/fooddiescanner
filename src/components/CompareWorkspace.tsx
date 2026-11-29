@@ -63,6 +63,7 @@ export default function CompareWorkspace(p: Props) {
   const [delivery, setDelivery] = useState<Delivery>(DEFAULT_DELIVERY);
   const [progress, setProgress] = useState(p.renderProgress);
   const [now, setNow] = useState(Date.now());
+  const [copyTab, setCopyTab] = useState<"tiktok" | "instagram" | "youtube">("tiktok");
 
   useEffect(() => setLines(p.script?.scenes.map((s) => s.voiceover) ?? []), [p.script]);
   useEffect(() => setProgress(p.renderProgress), [p.renderProgress]);
@@ -349,8 +350,25 @@ export default function CompareWorkspace(p: Props) {
         </button>
         {p.socialCopy && (
           <div className="space-y-3">
+            <div role="tablist" aria-label="Platform" className="flex gap-1 rounded-xl bg-neutral-100 p-1">
+              {(["tiktok", "instagram", "youtube"] as const).map((pl) => (
+                <button
+                  key={pl}
+                  type="button"
+                  role="tab"
+                  aria-selected={copyTab === pl}
+                  onClick={() => setCopyTab(pl)}
+                  className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${copyTab === pl ? "bg-white text-neutral-900 shadow-sm" : "text-neutral-500"}`}
+                >
+                  {PLATFORM_LABEL[pl]}
+                </button>
+              ))}
+            </div>
+            {/* All three stay mounted so unsaved edits survive switching tabs. */}
             {(["tiktok", "instagram", "youtube"] as const).map((pl) => (
-              <CopyCard key={pl} id={p.id} platform={pl} copy={p.socialCopy![pl]} disabled={busy !== null} />
+              <div key={pl} role="tabpanel" hidden={copyTab !== pl}>
+                <CopyCard id={p.id} platform={pl} copy={p.socialCopy![pl]} disabled={busy !== null} />
+              </div>
             ))}
           </div>
         )}
@@ -419,7 +437,7 @@ function CopyCard({ id, platform, copy, disabled }: { id: string; platform: keyo
   return (
     <div className="space-y-2 rounded-xl border p-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="font-semibold">{PLATFORM_LABEL[platform]}</p>
+        <p className="text-sm text-neutral-500">{title.length} / {platform === "youtube" ? 100 : 90} chars</p>
         <div className="flex gap-2 text-sm">
           <button type="button" className="rounded-lg border px-3 py-1.5" onClick={() => copyText(full, platform === "youtube" ? "Title + description" : "Caption")}>
             Copy all
