@@ -46,6 +46,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
               <Link href="/search" className="text-[#C9D3CB] hover:text-white">Search all scans</Link>
               <Link href="/#ingredients" className="text-[#C9D3CB] hover:text-white">Most-flagged ingredients</Link>
               <Link href="/#scoring" className="text-[#C9D3CB] hover:text-white">How scoring works</Link>
+              <Link href="/scoring-rubric" className="text-[#C9D3CB] hover:text-white">Scoring rubric</Link>
             </nav>
             <nav aria-label="About" className="flex flex-col gap-2.5 text-[15px]">
               <span className="font-bold text-white">About</span>
@@ -57,7 +58,10 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
             </nav>
           </div>
           <div className="flex flex-wrap justify-between gap-4 border-t border-[#2F3D35] pt-6 text-[13px] text-[#A9B5AD]">
-            <span>© {new Date().getFullYear()} Fooddie Scanner · fooddiescanner.com</span>
+            <span>
+              © {new Date().getFullYear()} Fooddie Scanner · fooddiescanner.com ·{" "}
+              <Link href="/admin" rel="nofollow" className="text-[#A9B5AD] hover:text-white">Admin</Link>
+            </span>
             <span className="max-w-xl">For information and education only. Scores are our opinion, not medical or dietary advice. Not affiliated with any brand shown.</span>
           </div>
         </div>
