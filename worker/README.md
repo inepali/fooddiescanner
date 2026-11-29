@@ -28,13 +28,14 @@ gcloud artifacts repositories create fooddie --repository-format=docker --locati
 gcloud builds submit --config worker/cloudbuild.yaml --substitutions=_IMAGE=$IMAGE .
 
 gcloud run deploy fooddie-render --image $IMAGE --region $REGION \
-  --cpu 2 --memory 4Gi --concurrency 1 --timeout 600 \
+  --cpu 2 --memory 4Gi --concurrency 1 --timeout 900 \
   --min-instances 0 --max-instances 3 --allow-unauthenticated \
   --set-env-vars "RENDER_WORKER_SECRET=$SECRET,NEXT_PUBLIC_SUPABASE_URL=...,SUPABASE_SERVICE_ROLE_KEY=...,R2_ACCOUNT_ID=...,R2_ACCESS_KEY_ID=...,R2_SECRET_ACCESS_KEY=...,R2_IMAGES_BUCKET=...,R2_VIDEOS_BUCKET=..."
 ```
 
 - `--concurrency 1`: one render per instance, so renders never share CPU.
-- `--memory 4Gi`: Cloud Run's `/tmp` is in memory, and a render downloads up to 6 uploaded videos.
+- `--memory 4Gi`: Cloud Run's `/tmp` is in memory, and a render downloads up to 6 uploaded videos. Comparison renders shrink each video to a 1080p working copy and render one cut at a time, so they stay well under this.
+- `--timeout 900`: a 3-5 minute comparison video can take several minutes on 2 CPUs.
 - `--allow-unauthenticated`: the URL is public, but every render needs the `RENDER_WORKER_SECRET` bearer token.
 - Default request-based billing: you pay only while a render runs, and nothing when idle.
 

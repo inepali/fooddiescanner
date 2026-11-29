@@ -65,3 +65,38 @@ export function planCompare(
   }
   return out;
 }
+
+const toCs = (t: string) => {
+  const m = /^(\d+):(\d{2}):(\d{2})\.(\d{2})$/.exec(t.trim());
+  return m ? ((Number(m[1]) * 60 + Number(m[2])) * 60 + Number(m[3])) * 100 + Number(m[4]) : null;
+};
+const fromCs = (cs: number) =>
+  `${Math.floor(cs / 360000)}:${String(Math.floor((cs % 360000) / 6000)).padStart(2, "0")}:${String(Math.floor((cs % 6000) / 100)).padStart(2, "0")}.${String(cs % 100).padStart(2, "0")}`;
+
+/**
+ * The part of an ASS subtitle file that falls inside [start, end), re-timed so `start`
+ * becomes 0. Lets each cut of a long video burn its own captions in a small ffmpeg run.
+ */
+export function sliceAss(ass: string, start: number, end: number): string {
+  const s = Math.round(start * 100);
+  const e = Math.round(end * 100);
+  return ass
+    .split("\n")
+    .flatMap((line) => {
+      const m = /^Dialogue:\s*([^,]*),([^,]*),([^,]*),(.*)$/.exec(line);
+      if (!m) return [line];
+      const a = toCs(m[2]);
+      const b = toCs(m[3]);
+      if (a === null || b === null) return [line];
+      if (b <= s || a >= e) return [];
+      return [`Dialogue: ${m[1]},${fromCs(Math.max(0, a - s))},${fromCs(Math.min(e, b) - s)},${m[4]}`];
+    })
+    .join("\n");
+}
+
+/** Snaps cut boundaries to whole frames so a long chain of cuts doesn't drift from the voice. */
+export function snapToFrames<T extends { start: number; end: number }>(segments: T[], fps: number): T[] {
+  return segments
+    .map((x) => ({ ...x, start: Math.round(x.start * fps) / fps, end: Math.round(x.end * fps) / fps }))
+    .filter((x) => x.end - x.start >= 1 / fps - 1e-9);
+}

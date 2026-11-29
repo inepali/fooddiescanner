@@ -41,3 +41,25 @@ test("offset wraps back to the start near the end of a clip", () => {
   );
   assert.deepEqual(plan.map((s) => s.offset), [0, 9, 0]);
 });
+
+import { sliceAss, snapToFrames } from "./compare-timeline.ts";
+
+test("sliceAss keeps only lines in the window, re-timed from 0", () => {
+  const ass = [
+    "[Events]",
+    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+    "Dialogue: 0,0:00:01.00,0:00:02.00,Caption,,0,0,0,,before",
+    "Dialogue: 0,0:00:09.50,0:00:11.00,Caption,,0,0,0,,straddles",
+    "Dialogue: 0,0:00:12.00,0:00:13.50,Caption,,0,0,0,,inside, with comma",
+    "Dialogue: 0,0:01:05.00,0:01:06.00,Caption,,0,0,0,,after",
+  ].join("\n");
+  const out = sliceAss(ass, 10, 20).split("\n");
+  assert.equal(out.length, 4);
+  assert.equal(out[2], "Dialogue: 0,0:00:00.00,0:00:01.00,Caption,,0,0,0,,straddles");
+  assert.equal(out[3], "Dialogue: 0,0:00:02.00,0:00:03.50,Caption,,0,0,0,,inside, with comma");
+});
+
+test("snapToFrames rounds to whole frames and drops empty cuts", () => {
+  const s = snapToFrames([{ start: 0, end: 1.01 }, { start: 1.01, end: 1.012 }, { start: 1.012, end: 3.333 }], 30);
+  assert.deepEqual(s.map((x) => [x.start, x.end]), [[0, 1], [1, 100 / 30]]);
+});
