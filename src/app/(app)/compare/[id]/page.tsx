@@ -64,6 +64,10 @@ export default async function ComparisonPage({ params }: { params: Promise<{ id:
         durationS={cmp.duration_s !== null ? Number(cmp.duration_s) : null}
         videoUrl={cmp.video_path ? await mediaUrl("videos", cmp.video_path) : null}
         downloadUrl={cmp.video_path ? await mediaUrl("videos", cmp.video_path, 3600, `${slug}.mp4`) : null}
+        landscapeUrl={cmp.video_path_landscape ? await mediaUrl("videos", cmp.video_path_landscape) : null}
+        landscapeDownloadUrl={cmp.video_path_landscape ? await mediaUrl("videos", cmp.video_path_landscape, 3600, `${slug}-youtube.mp4`) : null}
+        renderFormat={((active?.output as { format?: string } | null)?.format === "landscape" ? "landscape" : "vertical")}
+        socialCopy={cmp.social_copy}
         renderJobId={(active?.id as string | undefined) ?? null}
         renderStartedAt={(active?.created_at as string | undefined) ?? null}
         renderProgress={(active?.output as { stage?: string; percent?: number } | null) ?? null}

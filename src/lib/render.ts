@@ -34,9 +34,6 @@ export function parseProgressSeconds(chunk: string): number | null {
 export const WIDTH = 1080;
 export const HEIGHT = 1920;
 export const FPS = 30;
-/** Size the blurred background is computed at before being scaled up. */
-const BG_W = WIDTH / 4;
-const BG_H = HEIGHT / 4;
 /** Score ring overlay: size and distance from the top (clear of the app UI). */
 export const RING_SIZE = 380;
 export const RING_TOP = 250; // clear of TikTok's search bar and account name
@@ -56,6 +53,9 @@ export type RenderSegment = {
 
 export type RenderOptions = {
   segments: RenderSegment[];
+  /** Output size in pixels. Defaults to 1080x1920. */
+  width?: number;
+  height?: number;
   audioFile: string;
   assFile: string;
   fontsDir: string;
@@ -81,6 +81,11 @@ function filterPath(p: string): string {
 
 export function buildFfmpegArgs(o: RenderOptions): string[] {
   const args: string[] = ["-y", "-hide_banner", "-loglevel", "error"];
+  // Output size: 1080x1920 unless the caller asks for another (comparisons also render 1920x1080).
+  const W = o.width ?? WIDTH;
+  const H = o.height ?? HEIGHT;
+  const bgW = Math.round(W / 4);
+  const bgH = Math.round(H / 4);
   const filters: string[] = [];
 
   o.segments.forEach((seg, i) => {
@@ -96,14 +101,14 @@ export function buildFfmpegArgs(o: RenderOptions): string[] {
         filters.push(
           `[${i}:v]${timing},fps=${FPS},split[bg${i}][fg${i}];` +
             // Blur a quarter-size copy and scale it back up: looks the same behind the footage, ~16x fewer pixels to blur.
-            `[bg${i}]scale=${BG_W}:${BG_H}:force_original_aspect_ratio=increase,crop=${BG_W}:${BG_H},boxblur=8:2,scale=${WIDTH}:${HEIGHT}[bgb${i}];` +
-            `[fg${i}]scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=decrease[fgs${i}];` +
+            `[bg${i}]scale=${bgW}:${bgH}:force_original_aspect_ratio=increase,crop=${bgW}:${bgH},boxblur=8:2,scale=${W}:${H}[bgb${i}];` +
+            `[fg${i}]scale=${W}:${H}:force_original_aspect_ratio=decrease[fgs${i}];` +
             `[bgb${i}][fgs${i}]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[v${i}]`,
         );
       } else {
         filters.push(
           `[${i}:v]${timing},` +
-            `scale=${WIDTH}:${HEIGHT}:force_original_aspect_ratio=increase,crop=${WIDTH}:${HEIGHT},` +
+            `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},` +
             `fps=${FPS},setsar=1,format=yuv420p[v${i}]`,
         );
       }
@@ -112,8 +117,8 @@ export function buildFfmpegArgs(o: RenderOptions): string[] {
       // Alternate zoom in / zoom out so consecutive stills don't feel identical.
       const z = i % 2 === 0 ? "min(1+0.0007*on,1.18)" : "max(1.18-0.0007*on,1)";
       filters.push(
-        `[${i}:v]scale=1620:2880:force_original_aspect_ratio=increase,crop=1620:2880,` +
-          `zoompan=z='${z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${WIDTH}x${HEIGHT}:fps=${FPS},` +
+        `[${i}:v]scale=${W * 1.5}:${H * 1.5}:force_original_aspect_ratio=increase,crop=${W * 1.5}:${H * 1.5},` +
+          `zoompan=z='${z}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=${frames}:s=${W}x${H}:fps=${FPS},` +
           `trim=duration=${d},setpts=PTS-STARTPTS,setsar=1,format=yuv420p[v${i}]`,
       );
     }
@@ -135,7 +140,7 @@ export function buildFfmpegArgs(o: RenderOptions): string[] {
   const at = (t: number) => `enable=gte(t\\,${t.toFixed(2)})`;
   let last = "vc";
   if (ringIdx >= 0) {
-    const x = Math.round((WIDTH - RING_SIZE) / 2);
+    const x = Math.round((W - RING_SIZE) / 2);
     if (blankIdx >= 0) {
       const r = o.revealAt!.toFixed(2);
       filters.push(`[${last}][${blankIdx}:v]overlay=${x}:${RING_TOP}:enable=lt(t\\,${r})[vq]`);

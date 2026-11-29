@@ -17,8 +17,8 @@ export async function renderOnWorker(url: string, scanId: string, jobId: string,
 }
 
 /** Same as renderOnWorker, for a comparison video (POST /render-comparison). */
-export async function renderComparisonOnWorker(url: string, comparisonId: string, jobId: string): Promise<void> {
-  return callWorker(`${url}/render-comparison`, jobId, { comparisonId, jobId });
+export async function renderComparisonOnWorker(url: string, comparisonId: string, jobId: string, format: "vertical" | "landscape" = "vertical"): Promise<void> {
+  return callWorker(`${url}/render-comparison`, jobId, { comparisonId, jobId, format });
 }
 
 async function callWorker(endpoint: string, jobId: string, payload: Record<string, unknown>): Promise<void> {

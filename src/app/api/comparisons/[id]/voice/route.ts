@@ -44,6 +44,7 @@ export const POST = handler(async (req, ctx) => {
         alignment: speech.alignment,
         words,
         video_path: null,
+        video_path_landscape: null,
         updated_at: new Date().toISOString(),
       })
       .eq("id", id);

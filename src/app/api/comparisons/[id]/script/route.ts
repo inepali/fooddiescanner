@@ -40,6 +40,7 @@ export const POST = handler(async (req, ctx) => {
         words: null,
         alignment: null,
         video_path: null,
+        video_path_landscape: null,
         updated_at: new Date().toISOString(),
       })
       .eq("id", id);

@@ -33,7 +33,7 @@ export const PATCH = handler(async (req, ctx) => {
     });
     if (changed) {
       update.script = JSON.stringify(script);
-      Object.assign(update, { audio_path: null, duration_s: null, words: null, alignment: null, video_path: null });
+      Object.assign(update, { audio_path: null, duration_s: null, words: null, alignment: null, video_path: null, video_path_landscape: null });
     }
   }
   const { error } = await db.from("comparisons").update(update).eq("id", id);
@@ -47,7 +47,7 @@ export const DELETE = handler(async (_req, ctx) => {
   const cmp = await getComparison(db, id);
   if (!cmp) return json({ ok: true });
   await Promise.all(
-    [cmp.audio_path, cmp.video_path].filter((p): p is string => !!p).map((p) => deleteMedia("videos", p).catch(() => {})),
+    [cmp.audio_path, cmp.video_path, cmp.video_path_landscape].filter((p): p is string => !!p).map((p) => deleteMedia("videos", p).catch(() => {})),
   );
   await db.from("comparisons").delete().eq("id", id);
   return json({ ok: true });

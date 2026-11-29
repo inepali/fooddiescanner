@@ -41,29 +41,29 @@ export function mergeHashtags(generated: string[], curated: string[], max = 10):
   return normalizeHashtags([...curated.slice(0, 3), ...generated, ...curated.slice(3)]).slice(0, max);
 }
 
-function cleanCopy(v: unknown, titleMax: number, descMax: number, credit: boolean, tagMax = 10): SocialCopy {
+function cleanCopy(v: unknown, titleMax: number, descMax: number, credit: boolean, tagMax = 10, cta = CTA): SocialCopy {
   const o = (typeof v === "object" && v !== null ? v : {}) as Record<string, unknown>;
   const title = (typeof o.title === "string" ? o.title.trim() : "").slice(0, titleMax);
   const desc = (typeof o.description === "string" ? o.description.trim() : "").slice(0, descMax);
   return {
     title,
     // body, call to action, disclaimer (the public link goes right after it), then the data credit
-    description: [desc, CTA, AI_NOTE, credit ? OFF_CREDIT : ""].filter(Boolean).join("\n\n"),
+    description: [desc, cta, AI_NOTE, credit ? OFF_CREDIT : ""].filter(Boolean).join("\n\n"),
     hashtags: normalizeHashtags(o.hashtags).slice(0, tagMax),
   };
 }
 
 /** `offCredit`: the scan used Open Food Facts data, so credit them (their licence asks for it). */
-export function parseCopy(text: string, offCredit = false): CopyResult {
+export function parseCopy(text: string, offCredit = false, cta = CTA): CopyResult {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) throw new Error("Model returned no JSON");
   const data = JSON.parse(text.slice(start, end + 1)) as Record<string, unknown>;
   return {
-    tiktok: cleanCopy(data.tiktok, 100, 300, offCredit),
-    instagram: cleanCopy(data.instagram, 100, 600, offCredit),
+    tiktok: cleanCopy(data.tiktok, 100, 300, offCredit, 10, cta),
+    instagram: cleanCopy(data.instagram, 100, 600, offCredit, 10, cta),
     // Older or sloppy answers may lack a YouTube block: fall back to the Instagram text.
-    youtube: cleanCopy(data.youtube ?? data.instagram, 100, 900, offCredit, 25),
+    youtube: cleanCopy(data.youtube ?? data.instagram, 100, 900, offCredit, 25, cta),
   };
 }
 
