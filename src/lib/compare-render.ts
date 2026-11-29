@@ -1,12 +1,12 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { supabase } from "./supabase";
 import { getMedia, putMedia } from "./storage";
 import { parseCompareScript } from "./compare-script";
 import { buildAss } from "./captions";
-import { planCompare, type FootageSource } from "./compare-timeline";
-import { buildFfmpegArgs, probeDuration, runFfmpeg, type RenderProgress, type RenderSegment } from "./render";
+import { planCompare, sliceAss, snapToFrames, type FootageSource } from "./compare-timeline";
+import { FPS, HEIGHT, WIDTH, buildFfmpegArgs, probeDuration, runFfmpeg, type RenderProgress, type RenderSegment } from "./render";
 
 // Renders a comparison video (1080x1920) from its script, voiceover and the products'
 // own footage. Same job/heartbeat/cancel contract as render-job.ts, so the browser
@@ -16,6 +16,13 @@ const FONT_NAME = "DejaVu Sans";
 /** Videos downloaded per product (keeps the worker's in-memory /tmp in check). */
 const CLIPS_PER_PRODUCT = Number(process.env.COMPARE_CLIPS_PER_PRODUCT ?? 3);
 const PHOTOS_PER_PRODUCT = 3;
+/** Seconds of each source video kept in its working copy. */
+const PROXY_SECONDS = 45;
+
+// Memory: Cloud Run's /tmp is RAM, and one ffmpeg run over 20-35 inputs (often 4K phone
+// video) went past 4 GB. So each video is shrunk to a 1080p working copy as it arrives
+// (original deleted), every cut is rendered on its own with one input, and the cuts are
+// joined with the voice at the end without re-encoding.
 
 class Cancelled extends Error {}
 
@@ -93,13 +100,32 @@ export async function runCompareRender(comparisonId: string, jobId: string): Pro
         await report(`Downloading footage for product ${i + 1}`, 1 + (8 * i) / scanIds.length, true);
         const ext = (/\.(mp4|mov|webm|m4v)$/i.exec(v.storage_path)?.[1] ?? "mp4").toLowerCase();
         const file = join(dir, `p${i + 1}-v${k + 1}.${ext}`);
+        const raw = `${file}.raw`;
         try {
-          await writeFile(file, await getMedia("videos", v.storage_path));
+          await writeFile(raw, await getMedia("videos", v.storage_path));
+          await report(`Preparing footage for product ${i + 1}`, 1 + (8 * i) / scanIds.length, true);
+          await runFfmpeg(
+            [
+              "-y", "-hide_banner", "-loglevel", "error",
+              "-i", raw,
+              "-t", String(PROXY_SECONDS),
+              "-an",
+              "-vf", `scale=w='min(${WIDTH},iw)':h='min(${HEIGHT},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=${FPS}`,
+              "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20", "-pix_fmt", "yuv420p",
+              "-progress", "pipe:1", "-nostats",
+              file.replace(/\.[a-z0-9]+$/i, ".mp4"),
+            ],
+            undefined,
+            () => void report(`Preparing footage for product ${i + 1}`, 1 + (8 * i) / scanIds.length).catch(() => {}),
+          );
         } catch {
-          continue; // a missing file shouldn't sink the whole render
+          continue; // a missing or unreadable file shouldn't sink the whole render
+        } finally {
+          await unlink(raw).catch(() => {});
         }
-        const length = await probeDuration(file);
-        if (length && length > 0.3) list.push({ kind: "video", file, length });
+        const proxy = file.replace(/\.[a-z0-9]+$/i, ".mp4");
+        const length = await probeDuration(proxy);
+        if (length && length > 0.3) list.push({ kind: "video", file: proxy, length });
       }
       if (list.length === 0) {
         for (const [k, p] of mine.filter((m) => m.kind === "product_image").slice(0, PHOTOS_PER_PRODUCT).entries()) {
@@ -122,46 +148,49 @@ export async function runCompareRender(comparisonId: string, jobId: string): Pro
     const total = Number(cmp.duration_s) || words[words.length - 1]?.end || 0;
     if (!(total > 0)) throw new Error("The voiceover has no length. Regenerate the voice.");
 
-    const plan = planCompare(script.scenes, words, total, footage);
+    const plan = snapToFrames(planCompare(script.scenes, words, total, footage), FPS);
     if (plan.length === 0) throw new Error("Nothing to put on screen.");
-    const segments: RenderSegment[] = plan.map((p) => ({
-      kind: p.source.kind,
-      file: p.source.file,
-      duration: p.end - p.start,
-      ...(p.source.kind === "video" ? { fit: "blur" as const, offset: p.offset } : {}),
-    }));
+    const ass = buildAss({ words, duration: total, fontName: FONT_NAME }).trimEnd() + "\n" + productChips(plan, names, scores).join("\n") + "\n";
+    const fontsDir = process.env.FONTS_DIR ?? join(process.cwd(), "assets", "fonts");
+    const preset = process.env.RENDER_PRESET || "veryfast";
 
-    const assFile = join(dir, "captions.ass");
-    const ass = buildAss({ words, duration: total, fontName: FONT_NAME });
-    await writeFile(assFile, ass.trimEnd() + "\n" + productChips(plan, names, scores).join("\n") + "\n");
+    // Every cut needs an audio input; the real voice is added once at the end.
+    const silence = join(dir, "silence.wav");
+    await runFfmpeg(["-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono", "-t", "30", silence]);
 
-    await report("Rendering video", 10, true);
+    const parts: string[] = [];
+    for (const [k, p] of plan.entries()) {
+      await report(`Rendering cut ${k + 1} of ${plan.length}`, 10 + (80 * p.start) / total, true);
+      const seg: RenderSegment = {
+        kind: p.source.kind,
+        file: p.source.file,
+        duration: p.end - p.start,
+        ...(p.source.kind === "video" ? { fit: "blur" as const, offset: p.offset } : {}),
+      };
+      const assFile = join(dir, `cut${k}.ass`);
+      await writeFile(assFile, sliceAss(ass, p.start, p.end) + "\n");
+      const part = join(dir, `cut${String(k).padStart(3, "0")}.mp4`);
+      const args = buildFfmpegArgs({ segments: [seg], audioFile: silence, assFile, fontsDir, outFile: part, total: p.end - p.start, preset });
+      await runFfmpeg(args);
+      await unlink(assFile).catch(() => {});
+      parts.push(part);
+    }
+
+    await report("Adding the voiceover", 90, true);
+    const list = join(dir, "cuts.txt");
+    await writeFile(list, parts.map((f) => `file '${f.replace(/'/g, "'\\''")}'`).join("\n") + "\n");
     const outFile = join(dir, "final.mp4");
-    let progressError: unknown = null;
-    const stop = new AbortController();
-    await runFfmpeg(
-      buildFfmpegArgs({
-        segments,
-        audioSeconds: total,
-        audioFile,
-        assFile,
-        fontsDir: process.env.FONTS_DIR ?? join(process.cwd(), "assets", "fonts"),
-        outFile,
-        total,
-        preset: process.env.RENDER_PRESET || "veryfast",
-      }),
-      undefined,
-      (seconds) => {
-        report("Rendering video", 10 + 80 * Math.min(1, seconds / total)).catch((e) => {
-          progressError = e;
-          if (e instanceof Cancelled) stop.abort();
-        });
-      },
-      stop.signal,
-    ).catch((e) => {
-      throw progressError instanceof Cancelled ? progressError : e;
-    });
-    if (progressError instanceof Cancelled) throw progressError;
+    await runFfmpeg([
+      "-y", "-hide_banner", "-loglevel", "error",
+      "-f", "concat", "-safe", "0", "-i", list,
+      "-i", audioFile,
+      "-map", "0:v", "-map", "1:a",
+      "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
+      "-movflags", "+faststart",
+      "-t", total.toFixed(3),
+      outFile,
+    ]);
+    await Promise.all(parts.map((f) => unlink(f).catch(() => {})));
 
     await report("Uploading", 92, true);
     const key = `comparisons/${comparisonId}/final-${Date.now()}.mp4`;
