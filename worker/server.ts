@@ -4,7 +4,7 @@
 // POST /render  { scanId, jobId, reveal }  with  Authorization: Bearer $RENDER_WORKER_SECRET
 //   Renders the video and answers once it is done. Progress, cancel and the result all go through the
 //   `jobs` row exactly as before, so the browser keeps polling /api/jobs/[id] on Vercel.
-// POST /render-comparison  { comparisonId, jobId }  (same auth): renders a comparison video.
+// POST /render-comparison  { comparisonId, jobId, format?: "vertical" | "landscape" }  (same auth): renders a comparison video.
 // GET /healthz  ->  200
 //
 // Needs the same env as the app for rendering: NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
@@ -54,7 +54,7 @@ const server = createServer(async (req, res) => {
   if (!authorized(req)) return send(401, { error: "Unauthorized." });
 
   if (req.url === "/render-comparison") {
-    let body: { comparisonId?: unknown; jobId?: unknown };
+    let body: { comparisonId?: unknown; jobId?: unknown; format?: unknown };
     try {
       body = JSON.parse(await readBody(req));
     } catch {
@@ -64,7 +64,7 @@ const server = createServer(async (req, res) => {
       return send(400, { error: "comparisonId and jobId must be UUIDs." });
     }
     const t0 = Date.now();
-    await runCompareRender(body.comparisonId, body.jobId); // never throws
+    await runCompareRender(body.comparisonId, body.jobId, body.format === "landscape" ? "landscape" : "vertical"); // never throws
     console.log(`comparison render ${body.jobId} finished in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
     return send(200, { ok: true });
   }

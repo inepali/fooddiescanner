@@ -31,7 +31,7 @@ test("parse: clamps products, fills the ranking, defaults bad sections", () => {
       verdict: { winner: 3, ranking: [3, 9, 1], summary: "C is cleanest." },
       scenes: [
         { section: "hook", product: null, seconds: 6, voiceover: "Same aisle. Very different labels." },
-        { section: "weird", product: 7, seconds: 0, voiceover: "Round one." },
+        { section: "weird", product: 7, seconds: 0, voiceover: "Round one.", round: "Sugar" },
         { section: "intro", product: 2, seconds: 8, voiceover: "" },
       ],
     }),
@@ -41,6 +41,8 @@ test("parse: clamps products, fills the ranking, defaults bad sections", () => {
   assert.equal(s.scenes[1].section, "round");
   assert.equal(s.scenes[1].product, null);
   assert.equal(s.scenes[1].seconds, 8);
+  assert.equal(s.scenes[1].round, "Sugar");
+  assert.equal(s.scenes[0].round, undefined);
   assert.deepEqual(s.verdict.ranking, [3, 1, 2]);
   assert.equal(compareNarration(s), "Same aisle. Very different labels. Round one.");
   assert.equal(compareWordCount(s), 7);

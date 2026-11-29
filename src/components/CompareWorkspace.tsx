@@ -8,6 +8,7 @@ import { TONES, DEFAULT_TONE, type Tone } from "@/lib/tones";
 import { DELIVERIES, DEFAULT_DELIVERY, type Delivery } from "@/lib/delivery";
 import { usePoll } from "@/lib/use-poll";
 import type { CompareScript } from "@/lib/compare-script";
+import type { CopyResult, SocialCopy } from "@/lib/copy";
 
 export type CompareItem = { n: number; id: string; name: string; score: number | null; thumb: string | null; videos: number; photos: number };
 
@@ -21,6 +22,10 @@ type Props = {
   durationS: number | null;
   videoUrl: string | null;
   downloadUrl: string | null;
+  landscapeUrl: string | null;
+  landscapeDownloadUrl: string | null;
+  renderFormat: "vertical" | "landscape";
+  socialCopy: CopyResult | null;
   renderJobId: string | null;
   renderStartedAt: string | null;
   renderProgress: { stage?: string; percent?: number } | null;
@@ -263,12 +268,12 @@ export default function CompareWorkspace(p: Props) {
       <section className={`${card} ${!p.audioUrl ? "opacity-50" : ""}`}>
         <h2 className="text-lg font-semibold">3. Video</h2>
         <p className="text-sm text-neutral-500">
-          1080×1920, cut from each product&apos;s own videos (photos when there are none) to match who is being talked about, with captions, a product label on top and the disclaimer at the end.
+          Vertical 1080×1920 for TikTok, Reels and Shorts, or landscape 1920×1080 for a YouTube video. Both are cut from each product&apos;s own videos (photos when there are none) to match who is being talked about, with captions, a product label on top and the disclaimer at the end.
         </p>
         {p.renderJobId ? (
           <div className="space-y-2">
             <p className="text-sm">
-              {progress?.stage ?? "Starting"} · {mmss(elapsed)}
+              {p.renderFormat === "landscape" ? "Landscape" : "Vertical"}: {progress?.stage ?? "Starting"} · {mmss(elapsed)}
             </p>
             <div className="h-2 overflow-hidden rounded-full bg-neutral-100">
               <div className="h-full bg-accent transition-all" style={{ width: `${progress?.percent ?? 2}%` }} />
@@ -282,24 +287,71 @@ export default function CompareWorkspace(p: Props) {
             </button>
           </div>
         ) : (
-          <button
-            type="button"
-            className={btn}
-            disabled={!p.audioUrl || busy !== null}
-            onClick={() => run("render", async () => void (await send(`/api/comparisons/${p.id}/render`, {})))}
-          >
-            {busy === "render" ? "Starting…" : p.videoUrl ? "Generate again" : "Generate video"}
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {(["vertical", "landscape"] as const).map((f) => {
+              const has = f === "vertical" ? p.videoUrl : p.landscapeUrl;
+              return (
+                <button
+                  key={f}
+                  type="button"
+                  className={f === "vertical" ? btn : btn2}
+                  disabled={!p.audioUrl || busy !== null}
+                  onClick={() => run(`render-${f}`, async () => void (await send(`/api/comparisons/${p.id}/render`, { format: f })))}
+                >
+                  {busy === `render-${f}` ? "Starting…" : `${has ? "Redo" : "Generate"} ${f === "vertical" ? "vertical 9:16" : "YouTube 16:9"}`}
+                </button>
+              );
+            })}
+          </div>
         )}
         {p.renderError && !p.renderJobId && <p className="text-sm text-red-600">{p.renderError}</p>}
-        {p.videoUrl && !p.renderJobId && (
-          <div className="space-y-2">
-            <video controls src={p.videoUrl} className="mx-auto max-h-[70vh] rounded-xl bg-black" />
-            {p.downloadUrl && (
-              <a href={p.downloadUrl} className={`${btn2} block text-center`}>
-                Download MP4
-              </a>
+        {!p.renderJobId && (p.videoUrl || p.landscapeUrl) && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            {p.videoUrl && (
+              <div className="space-y-2">
+                <p className="text-sm font-semibold">Vertical · TikTok, Reels, Shorts</p>
+                <video controls src={p.videoUrl} className="mx-auto max-h-[60vh] rounded-xl bg-black" />
+                {p.downloadUrl && (
+                  <a href={p.downloadUrl} className={`${btn2} block text-center`}>
+                    Download vertical MP4
+                  </a>
+                )}
+              </div>
             )}
+            {p.landscapeUrl && (
+              <div className="space-y-2">
+                <p className="text-sm font-semibold">Landscape · YouTube</p>
+                <video controls src={p.landscapeUrl} className="w-full rounded-xl bg-black" />
+                {p.landscapeDownloadUrl && (
+                  <a href={p.landscapeDownloadUrl} className={`${btn2} block text-center`}>
+                    Download YouTube MP4
+                  </a>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* 4. Social copy */}
+      <section className={`${card} ${!p.script ? "opacity-50" : ""}`}>
+        <h2 className="text-lg font-semibold">4. Social copy</h2>
+        <p className="text-sm text-neutral-500">
+          Titles, descriptions and hashtags for TikTok, Instagram and YouTube. TikTok and Instagram tease the winner; YouTube gets chapters when the voiceover is done.
+        </p>
+        <button
+          type="button"
+          className={btn}
+          disabled={!p.script || busy !== null}
+          onClick={() => run("copy", async () => void (await send(`/api/comparisons/${p.id}/copy`, {})))}
+        >
+          {busy === "copy" ? "Writing…" : p.socialCopy ? "Rewrite social copy" : "Generate social copy"}
+        </button>
+        {p.socialCopy && (
+          <div className="space-y-3">
+            {(["tiktok", "instagram", "youtube"] as const).map((pl) => (
+              <CopyCard key={pl} id={p.id} platform={pl} copy={p.socialCopy![pl]} disabled={busy !== null} />
+            ))}
           </div>
         )}
       </section>
@@ -321,6 +373,81 @@ export default function CompareWorkspace(p: Props) {
       >
         Delete comparison
       </button>
+    </div>
+  );
+}
+
+const PLATFORM_LABEL = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" } as const;
+
+function CopyCard({ id, platform, copy, disabled }: { id: string; platform: keyof typeof PLATFORM_LABEL; copy: SocialCopy; disabled: boolean }) {
+  const router = useRouter();
+  const [title, setTitle] = useState(copy.title);
+  const [description, setDescription] = useState(copy.description);
+  const [tags, setTags] = useState(copy.hashtags.join(" "));
+  const [state, setState] = useState<string | null>(null);
+  useEffect(() => {
+    setTitle(copy.title);
+    setDescription(copy.description);
+    setTags(copy.hashtags.join(" "));
+  }, [copy]);
+
+  const hashtags = tags.split(/[\s,]+/).map((t) => t.replace(/^#/, "")).filter(Boolean);
+  const dirty = title !== copy.title || description !== copy.description || hashtags.join(" ") !== copy.hashtags.join(" ");
+  // YouTube tags go in their own field; the others take hashtags in the caption.
+  const full = platform === "youtube" ? `${title}\n\n${description}` : `${title}\n\n${description}\n\n${hashtags.map((t) => `#${t}`).join(" ")}`;
+
+  const copyText = async (text: string, what: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setState(`${what} copied`);
+    } catch {
+      setState("Couldn't copy. Select the text instead.");
+    }
+    setTimeout(() => setState(null), 2000);
+  };
+  const save = async () => {
+    setState("Saving…");
+    try {
+      await send(`/api/comparisons/${id}/copy`, { platform, title, description, hashtags }, "PATCH");
+      setState("Saved");
+      router.refresh();
+    } catch (e) {
+      setState(e instanceof Error ? e.message : "Saving failed.");
+    }
+  };
+
+  return (
+    <div className="space-y-2 rounded-xl border p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-semibold">{PLATFORM_LABEL[platform]}</p>
+        <div className="flex gap-2 text-sm">
+          <button type="button" className="rounded-lg border px-3 py-1.5" onClick={() => copyText(full, platform === "youtube" ? "Title + description" : "Caption")}>
+            Copy all
+          </button>
+          {platform === "youtube" && (
+            <button type="button" className="rounded-lg border px-3 py-1.5" onClick={() => copyText(hashtags.join(", "), "Tags")}>
+              Copy tags
+            </button>
+          )}
+        </div>
+      </div>
+      <input value={title} onChange={(e) => setTitle(e.target.value)} className="w-full rounded-lg border px-3 py-2 font-medium" aria-label={`${PLATFORM_LABEL[platform]} title`} />
+      <textarea
+        value={description}
+        onChange={(e) => setDescription(e.target.value)}
+        rows={platform === "youtube" ? 10 : 6}
+        className="w-full rounded-lg border px-3 py-2 text-[15px]"
+        aria-label={`${PLATFORM_LABEL[platform]} description`}
+      />
+      <input value={tags} onChange={(e) => setTags(e.target.value)} className="w-full rounded-lg border px-3 py-2 text-sm text-blue-700" aria-label={`${PLATFORM_LABEL[platform]} hashtags`} />
+      <div className="flex items-center gap-3">
+        {dirty && (
+          <button type="button" className="rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-white" disabled={disabled} onClick={save}>
+            Save
+          </button>
+        )}
+        {state && <span className="text-sm text-neutral-500">{state}</span>}
+      </div>
     </div>
   );
 }

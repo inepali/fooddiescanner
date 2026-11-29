@@ -10,7 +10,15 @@ import { DEFAULT_TONE, TONES, type Tone } from "./tones.ts";
 export type CompareSection = "hook" | "intro" | "round" | "verdict" | "outro";
 export const COMPARE_SECTIONS: CompareSection[] = ["hook", "intro", "round", "verdict", "outro"];
 
-export type CompareScene = { section: CompareSection; product: number | null; seconds: number; voiceover: string; edited?: boolean };
+export type CompareScene = {
+  section: CompareSection;
+  product: number | null;
+  seconds: number;
+  voiceover: string;
+  /** Round name on "round" scenes ("Added sugar"), shared by every scene of that round. */
+  round?: string;
+  edited?: boolean;
+};
 export type CompareVerdict = {
   /** 1-based product number. */
   winner: number;
@@ -85,9 +93,9 @@ ${blocks}
 ${verdictRule}
 
 Return ONLY a JSON object (no markdown fences) shaped like:
-{ "title": string, "verdict": { "winner": integer, "ranking": [integer, ...], "summary": string }, "scenes": [ { "section": "hook" | "intro" | "round" | "verdict" | "outro", "product": integer | null, "seconds": integer, "voiceover": string } ] }
+{ "title": string, "verdict": { "winner": integer, "ranking": [integer, ...], "summary": string }, "scenes": [ { "section": "hook" | "intro" | "round" | "verdict" | "outro", "product": integer | null, "seconds": integer, "voiceover": string, "round": string (only on "round" scenes) } ] }
 
-"product" is the product number whose footage is on screen during that scene (1 to ${n}), or null when the scene talks about all of them. "ranking" lists every product number, best first, starting with the winner. "summary" is one or two sentences for the admin, not spoken.
+"round" is a 1-3 word name for the round (e.g. "Added sugar", "Oils and fats"), the same on every scene of that round; it becomes a YouTube chapter title. "product" is the product number whose footage is on screen during that scene (1 to ${n}), or null when the scene talks about all of them. "ranking" lists every product number, best first, starting with the winner. "summary" is one or two sentences for the admin, not spoken.
 
 STRUCTURE (in this order, 14 to 22 scenes, "seconds" adding up to about ${COMPARE_TARGET_SECONDS}):
 1. "hook" (about 6 s, product null): the most surprising TRUE contrast between these products, in 10 words or fewer for the first sentence ("Same aisle. Very different labels."). Within the first five seconds say the product type in plain search words ("Which granola bar is actually healthiest?"). Promise a winner at the end.
@@ -124,11 +132,13 @@ export function parseCompareScript(text: string, productCount: number): CompareS
     const voiceover = typeof o.voiceover === "string" ? o.voiceover.trim() : "";
     if (!voiceover) continue;
     const seconds = Math.round(Number(o.seconds));
+    const section = COMPARE_SECTIONS.find((x) => x === o.section) ?? "round";
     scenes.push({
-      section: COMPARE_SECTIONS.find((x) => x === o.section) ?? "round",
+      section,
       product: o.product === null || o.product === undefined ? null : valid(o.product),
       seconds: Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds, 60) : 8,
       voiceover,
+      ...(section === "round" && typeof o.round === "string" && o.round.trim() ? { round: o.round.trim().slice(0, 40) } : {}),
     });
   }
   if (scenes.length === 0) throw new Error("The script has no scenes.");

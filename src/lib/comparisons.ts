@@ -13,11 +13,13 @@ export type ComparisonRow = {
   duration_s: number | null;
   words: { text: string; start: number; end: number }[] | null;
   video_path: string | null;
+  video_path_landscape: string | null;
+  social_copy: import("./copy").CopyResult | null;
   created_at: string;
   updated_at: string;
 };
 
-export const COMPARISON_COLUMNS = "id, title, scan_ids, script, forced_winner, voice_id, audio_path, duration_s, words, video_path, created_at, updated_at";
+export const COMPARISON_COLUMNS = "id, title, scan_ids, script, forced_winner, voice_id, audio_path, duration_s, words, video_path, video_path_landscape, social_copy, created_at, updated_at";
 
 export async function getComparison(db: SupabaseClient, id: string): Promise<ComparisonRow | null> {
   const { data, error } = await db.from("comparisons").select(COMPARISON_COLUMNS).eq("id", id).maybeSingle();

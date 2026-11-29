@@ -11,8 +11,10 @@ export const runtime = "nodejs";
 export const maxDuration = 300;
 
 // Starts the comparison render. The browser polls /api/jobs/[id], same as a scan render.
-export const POST = handler(async (_req, ctx) => {
+export const POST = handler(async (req, ctx) => {
   const id = await paramId(ctx);
+  const body = (await req.json().catch(() => ({}))) as { format?: unknown };
+  const format = body.format === "landscape" ? "landscape" : "vertical";
   const db = supabase();
   const worker = renderWorkerUrl();
   if (!worker) await ffmpegPath();
@@ -34,9 +36,9 @@ export const POST = handler(async (_req, ctx) => {
   }
   if (active) throw new HttpError("This comparison is already rendering.", 409);
 
-  const { data: job, error } = await db.from("jobs").insert({ comparison_id: id, step: "render", status: "running" }).select("id").single();
+  const { data: job, error } = await db.from("jobs").insert({ comparison_id: id, step: "render", status: "running", output: { format, stage: "Starting", percent: 0, heartbeat: new Date().toISOString() } }).select("id").single();
   if (error || !job) throw new Error(`Could not start the render: ${error?.message}`);
   const jobId = job.id as string;
-  after(() => (worker ? renderComparisonOnWorker(worker, id, jobId) : runCompareRender(id, jobId)));
+  after(() => (worker ? renderComparisonOnWorker(worker, id, jobId, format) : runCompareRender(id, jobId, format)));
   return json({ job_id: jobId });
 });

@@ -26,6 +26,14 @@ const PROXY_SECONDS = 45;
 
 class Cancelled extends Error {}
 
+/** "vertical" = 1080x1920 for TikTok/Reels/Shorts, "landscape" = 1920x1080 for YouTube. */
+export type CompareFormat = "vertical" | "landscape";
+export const COMPARE_FORMATS: CompareFormat[] = ["vertical", "landscape"];
+const SIZE: Record<CompareFormat, { w: number; h: number; captionSize: number; captionMarginV: number }> = {
+  vertical: { w: WIDTH, h: HEIGHT, captionSize: 78, captionMarginV: 640 },
+  landscape: { w: HEIGHT, h: WIDTH, captionSize: 64, captionMarginV: 90 },
+};
+
 type Row = { id: string; scan_id: string; kind: string; storage_path: string; sort_order: number; source_media_id: string | null };
 
 /** "1  Granola Bites · 72" in a dark box at the top, for whichever product is on screen. */
@@ -33,7 +41,10 @@ export function productChips(
   segments: { start: number; end: number; shown: number }[],
   names: string[],
   scores: (number | null)[],
+  format: CompareFormat = "vertical",
 ): string[] {
+  // Vertical: centred below the app's top bar. Landscape: top-left corner.
+  const at = format === "landscape" ? "\\an7\\pos(60,50)" : "\\an8\\pos(540,250)";
   const t = (s: number) => {
     const cs = Math.max(0, Math.round(s * 100));
     return `${Math.floor(cs / 360000)}:${String(Math.floor((cs % 360000) / 6000)).padStart(2, "0")}:${String(Math.floor((cs % 6000) / 100)).padStart(2, "0")}.${String(cs % 100).padStart(2, "0")}`;
@@ -48,19 +59,20 @@ export function productChips(
   return runs.map((r) => {
     const name = (names[r.shown - 1] ?? `Product ${r.shown}`).replace(/[{}\\]/g, "").toUpperCase().slice(0, 34);
     const score = scores[r.shown - 1];
-    return `Dialogue: 2,${t(r.start)},${t(r.end)},Disclaimer,,0,0,0,,{\\an8\\pos(540,250)\\fs50\\b1\\3c&H00111111&}${r.shown}  ${name}${score != null ? `  ·  ${score}/100` : ""}`;
+    return `Dialogue: 2,${t(r.start)},${t(r.end)},Disclaimer,,0,0,0,,{${at}\\fs50\\b1\\3c&H00111111&}${r.shown}  ${name}${score != null ? `  ·  ${score}/100` : ""}`;
   });
 }
 
-export async function runCompareRender(comparisonId: string, jobId: string): Promise<void> {
+export async function runCompareRender(comparisonId: string, jobId: string, format: CompareFormat = "vertical"): Promise<void> {
   const db = supabase();
+  const size = SIZE[format] ?? SIZE.vertical;
   const dir = await mkdtemp(join(tmpdir(), "compare-"));
   let lastWrite = 0;
   const report = async (stage: string, percent: number, force = false) => {
     const now = Date.now();
     if (!force && now - lastWrite < 2500) return;
     lastWrite = now;
-    const output: RenderProgress = { stage, percent: Math.max(0, Math.min(99, Math.round(percent))), heartbeat: new Date().toISOString() };
+    const output: RenderProgress & { format: CompareFormat } = { format, stage, percent: Math.max(0, Math.min(99, Math.round(percent))), heartbeat: new Date().toISOString() };
     const { data } = await db.from("jobs").update({ output }).eq("id", jobId).eq("status", "running").select("id");
     if (!data || data.length === 0) throw new Cancelled();
   };
@@ -110,7 +122,8 @@ export async function runCompareRender(comparisonId: string, jobId: string): Pro
               "-i", raw,
               "-t", String(PROXY_SECONDS),
               "-an",
-              "-vf", `scale=w='min(${WIDTH},iw)':h='min(${HEIGHT},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=${FPS}`,
+              // Fits a 1920x1920 box: 1080x1920 for phone video, 1920x1080 for landscape, so both formats stay sharp.
+              "-vf", `scale=w='min(${HEIGHT},iw)':h='min(${HEIGHT},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,fps=${FPS}`,
               "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20", "-pix_fmt", "yuv420p",
               "-progress", "pipe:1", "-nostats",
               file.replace(/\.[a-z0-9]+$/i, ".mp4"),
@@ -150,7 +163,9 @@ export async function runCompareRender(comparisonId: string, jobId: string): Pro
 
     const plan = snapToFrames(planCompare(script.scenes, words, total, footage), FPS);
     if (plan.length === 0) throw new Error("Nothing to put on screen.");
-    const ass = buildAss({ words, duration: total, fontName: FONT_NAME }).trimEnd() + "\n" + productChips(plan, names, scores).join("\n") + "\n";
+    const ass =
+      buildAss({ words, duration: total, fontName: FONT_NAME, width: size.w, height: size.h, captionSize: size.captionSize, captionMarginV: size.captionMarginV }).trimEnd() +
+      "\n" + productChips(plan, names, scores, format).join("\n") + "\n";
     const fontsDir = process.env.FONTS_DIR ?? join(process.cwd(), "assets", "fonts");
     const preset = process.env.RENDER_PRESET || "veryfast";
 
@@ -170,7 +185,7 @@ export async function runCompareRender(comparisonId: string, jobId: string): Pro
       const assFile = join(dir, `cut${k}.ass`);
       await writeFile(assFile, sliceAss(ass, p.start, p.end) + "\n");
       const part = join(dir, `cut${String(k).padStart(3, "0")}.mp4`);
-      const args = buildFfmpegArgs({ segments: [seg], audioFile: silence, assFile, fontsDir, outFile: part, total: p.end - p.start, preset });
+      const args = buildFfmpegArgs({ segments: [seg], width: size.w, height: size.h, audioFile: silence, assFile, fontsDir, outFile: part, total: p.end - p.start, preset });
       await runFfmpeg(args);
       await unlink(assFile).catch(() => {});
       parts.push(part);
@@ -193,14 +208,14 @@ export async function runCompareRender(comparisonId: string, jobId: string): Pro
     await Promise.all(parts.map((f) => unlink(f).catch(() => {})));
 
     await report("Uploading", 92, true);
-    const key = `comparisons/${comparisonId}/final-${Date.now()}.mp4`;
+    const key = `comparisons/${comparisonId}/${format}-${Date.now()}.mp4`;
     await putMedia("videos", key, await readFile(outFile), "video/mp4");
-    const saved = await db.from("comparisons").update({ video_path: key, updated_at: new Date().toISOString() }).eq("id", comparisonId);
+    const saved = await db.from("comparisons").update({ [format === "landscape" ? "video_path_landscape" : "video_path"]: key, updated_at: new Date().toISOString() }).eq("id", comparisonId);
     if (saved.error) throw new Error(`Saving the video failed: ${saved.error.message}`);
 
     await db
       .from("jobs")
-      .update({ status: "done", output: { stage: "Done", percent: 100, heartbeat: new Date().toISOString(), video_path: key, seconds: Math.round(total) } })
+      .update({ status: "done", output: { format, stage: "Done", percent: 100, heartbeat: new Date().toISOString(), video_path: key, seconds: Math.round(total) } })
       .eq("id", jobId)
       .eq("status", "running");
   } catch (err) {
