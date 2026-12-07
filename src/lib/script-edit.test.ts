@@ -65,3 +65,40 @@ test("tomorrow's scan keeps its list id through a save, and reads a model ref", 
   const fromModel = parseScript('{"title":"T","scenes":[{"seconds":4,"visual":"a","voiceover":"x"}],"next_scan":{"target":"T4","product":"P","store":"Costco","why":"w","teaser":"t"}}');
   assert.equal(fromModel.next?.targetId, "T4");
 });
+
+import { GENERIC_TEASER, hideNextName, loadedWord, namesProduct } from "./script.ts";
+
+test("tomorrow's teaser never names the product, its brand or its store", () => {
+  assert.ok(namesProduct("Tomorrow: Chips Ahoy.", "Chips Ahoy"));
+  assert.ok(namesProduct("Tomorrow: Rao's sauce, head to head.", "Rao's Marinara"));
+  assert.ok(!namesProduct("Tomorrow: another bag of chips.", "Chips Ahoy")); // category word, not the brand
+  assert.ok(!namesProduct("Tomorrow: a store-brand version.", "Kirkland Signature Granola"));
+  assert.ok(!namesProduct("Rao's again tomorrow", "Rao's Marinara", "Rao's Arrabbiata")); // same brand as today's product
+
+  const s = hideNextName(saved);
+  assert.equal(s.next?.teaser, GENERIC_TEASER);
+  assert.equal(s.next?.product, "Chips Ahoy"); // the admin still sees the pick
+
+  const spoken: VideoScript = {
+    title: "T",
+    scenes: [{ seconds: 8, visual: "v", voiceover: "Mostly fine. Tomorrow: Chips Ahoy. Do you eat this?", section: "outro" }],
+    next: { product: "Chips Ahoy", why: "", teaser: "Tomorrow: another cookie from the same aisle." },
+  };
+  assert.equal(hideNextName(spoken).scenes[0].voiceover, "Mostly fine. Tomorrow: another cookie from the same aisle. Do you eat this?");
+
+  const byStore = hideNextName({ ...spoken, scenes: [], next: { product: "Granola", store: "Costco", why: "", teaser: "Tomorrow: the Costco one." } });
+  assert.equal(byStore.next?.teaser, GENERIC_TEASER);
+
+  const clean: VideoScript = { ...spoken, scenes: [{ seconds: 4, visual: "v", voiceover: "Tomorrow: another cookie from the same aisle." }] };
+  assert.equal(hideNextName(clean), clean); // nothing to hide: untouched
+  const mine: VideoScript = { ...spoken, scenes: [{ ...spoken.scenes[0], edited: true }] };
+  assert.equal(hideNextName(mine).scenes[0].voiceover, mine.scenes[0].voiceover); // your own words stay
+});
+
+test("loaded words are caught; neutral ones are not", () => {
+  const one = (voiceover: string, edited = false): VideoScript => ({ title: "T", scenes: [{ seconds: 4, visual: "v", voiceover, edited }] });
+  assert.equal(loadedWord(one("The shocking truth about this cereal.")), "shocking");
+  assert.equal(loadedWord(one("Toxic? No. But it is worth knowing.")), "Toxic");
+  assert.equal(loadedWord(one("Sugar is third on the label, so there is a fair amount.")), null);
+  assert.equal(loadedWord(one("Shocking, I know.", true)), null);
+});

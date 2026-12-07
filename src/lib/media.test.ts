@@ -157,8 +157,10 @@ test("prompt: groups and tone in, no numeric scores, ends on a question rule", (
   assert.match(p, /Upbeat, witty/);
   assert.match(p, /THE TWO BEST[^]*Whole grain oats[^]*THE FIVE WORST[^]*Red 40/); // 2 good; 5 of the fair/poor ones
   assert.match(p, /COUNTS FOR THIS LABEL/);
-  assert.match(p, /lands on the lower side/); // under 60: the lower-side verdict
-  assert.doesNotMatch(p, /VERDICT FOR THIS PRODUCT: it is mostly good/);
+  assert.match(p, /sits on the lower side/); // under 60: the lower-side summary, by the rubric
+  assert.doesNotMatch(p, /SUMMARY FOR THIS PRODUCT: by the scoring rubric, this ingredient list is mostly on the good side/);
+  assert.match(p, /BE UNBIASED/);
+  assert.doesNotMatch(p, /saving the very worst for last|mystery with a reveal|what's hiding/);
   assert.match(p, /Do you eat this\?/);
   assert.match(p, /never say or show any numeric score/i);
   assert.doesNotMatch(p, /\/100/);
@@ -168,12 +170,12 @@ test("prompt: groups and tone in, no numeric scores, ends on a question rule", (
 
 test("prompt: empty group is shown as none", () => {
   const p = buildPrompt({ productName: null, overall: 90, allergens: [], ingredients: [{ name: "Oats", score: 95, reason: null }] });
-  assert.match(p, /VERDICT FOR THIS PRODUCT: it is mostly good/); // 60 and over: praise, extra detail on the worse ones
+  assert.match(p, /mostly on the good side/); // 60 and over: says so, still full context on the weaker ones
   assert.match(p, /THE BEST ingredient on this label[^]*Oats \[good\][^]*THE WORST ingredients on this label[^]*\(none\)/); // one good ingredient: best only
   assert.match(p, /skip this section/);
   assert.match(p, /NO worst ingredients/);
   assert.match(p, /nothing to warn about on this label/);
-  assert.doesNotMatch(p, /lands on the lower side/);
+  assert.doesNotMatch(p, /sits on the lower side/);
   const c = pickCandidates(ings);
   assert.deepEqual([c.best.length, c.worst.length], [2, 5]); // water skipped; best only good, worst only fair/poor
   assert.equal(c.worst[0].group, "poor");
@@ -286,12 +288,14 @@ test("parseDelivery falls back to As cloned", () => {
   assert.equal(parseDelivery(null), "original");
 });
 
-test("script prompt asks for retention hooks at 15s, 35s and the end", () => {
+test("script prompt asks for neutral signposts at 15s, 35s and a closing, and a nameless teaser", () => {
   const p = buildPrompt({ productName: "Oat Bar", overall: 52, allergens: [], ingredients: [{ name: "Oats", score: 95, reason: null }] });
-  assert.match(p, /Hook at about 0:15/);
-  assert.match(p, /Hook at about 0:35/);
-  assert.match(p, /Closing hook/);
+  assert.match(p, /Near 0:15/);
+  assert.match(p, /Near 0:35/);
+  assert.match(p, /Closing: end the "outro"/);
   assert.match(p, /final question/);
+  assert.match(p, /NEVER names the product, the brand or the store/);
+  assert.doesNotMatch(p, /Is it any better\?/);
 });
 
 test("script prompt sets a hard 1-minute word budget", () => {

@@ -201,7 +201,7 @@ export default function ScriptSection({
           </p>
           {initial.next.targetId && <p className="text-xs text-indigo-700">From your Products list, now shown to contributors as Wanted next.</p>}
           {initial.next.why && <p className="text-neutral-600">{initial.next.why}</p>}
-          {initial.next.teaser && <p className="text-xs text-neutral-500">Teased at the end of this video: &ldquo;{initial.next.teaser}&rdquo;</p>}
+          {initial.next.teaser && <p className="text-xs text-neutral-500">Teased at the end of this video (without its name): &ldquo;{initial.next.teaser}&rdquo;</p>}
         </div>
       )}
 
