@@ -81,7 +81,8 @@ ${i.instruction ? `CREATOR'S REQUEST: ${i.instruction.slice(0, 300)}` : "Make it
 RULES
 - Spoken words only: no emoji, no stage directions, no hashtags, no numeric score.
 - Health statements stay cautious ("may", "can"); no disease claims, no "detox", no scare tactics. Invent no numbers or studies.
-- Keep any call to action, question or "tomorrow" teaser that is already there.
+- Keep it balanced and unbiased: no loaded words ("shocking", "hiding", "toxic", "clean", "junk"), no hype, no alarm.
+- Keep any call to action, question or "tomorrow" teaser that is already there, and never name tomorrow's product, brand or store.
 
 Return ONLY JSON, no markdown fences: ${one ? '{ "voiceover": string }' : '{ "lines": [string, ...] }'}`;
 }

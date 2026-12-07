@@ -16,18 +16,18 @@ export type HookStyle = {
 export const HOOK_STYLES: HookStyle[] = [
   {
     id: "shock",
-    rule: "SHOCKING FACT: open with one surprising, specific, TRUE fact from this label (where an ingredient sits, how long the list is, a surprising additive). A statement, not a question.",
-    examples: ["Sugar is the second ingredient. In a breakfast bar.", "Twenty-three ingredients. For a cracker."],
+    rule: "LABEL FACT: open with one notable, specific, TRUE fact from this label (what comes first, how long or short the list is, where an ingredient sits). It can be good news or a concern; pick whichever is most notable, not whichever sounds worse. A calm statement, not a question, with no alarm words.",
+    examples: ["Oats come first on this label. Sugar comes third.", "Twenty-three ingredients. Let's go through them fairly."],
   },
   {
     id: "challenge",
     rule: "CHALLENGE: open by putting the viewer on the spot about their own choice or a guess (would they buy it, pack it, guess an ingredient's position).",
-    examples: ["Would you pack this in a lunchbox? Watch first.", "Guess what's listed right after the oats."],
+    examples: ["Would you pack this in a lunchbox? Let's read it first.", "Guess what's listed right after the oats."],
   },
   {
     id: "myth",
-    rule: "MYTH BUST: open by quoting a front-of-pack claim or a common belief about this kind of product, then hint that the ingredient list tells its own story. Neutral, never accuse the brand.",
-    examples: ["The front says 'natural'. Let's read the back.", "Everyone calls this the smart snack. Let's check."],
+    rule: "CLAIM CHECK: open by quoting a front-of-pack claim or a common belief about this kind of product, then say you'll check it against the ingredient list. Stay open to it holding up: the claim may well be fair. Neutral, never accuse the brand.",
+    examples: ["The front says 'whole grain'. Let's see how much.", "People call this the smart snack. Let's check the label."],
   },
   {
     id: "store",
@@ -36,13 +36,13 @@ export const HOOK_STYLES: HookStyle[] = [
   },
   {
     id: "story",
-    rule: "STORY: open first-person, in one or two short lines: you were about to buy or eat it, then one ingredient made you stop and read.",
-    examples: ["I almost bought this. Then I read ingredient number four.", "This was in my cart until I flipped it over."],
+    rule: "STORY: open first-person, in one or two short lines: you buy or see this often, so you read the whole label, curious rather than alarmed.",
+    examples: ["I buy this all the time. So I finally read the whole label.", "This was in my cart, so I read the back before checkout."],
   },
   {
     id: "verdict",
-    rule: "VERDICT FIRST: open with your verdict in words (never a number), then tease the one ingredient that decided it.",
-    examples: ["Better than I expected. Except for one thing.", "Mostly fine. One ingredient changes the story."],
+    rule: "SUMMARY FIRST: open with a balanced one-line summary in words (never a number) that names one strength and one thing worth knowing, as the scoring rubric sees it.",
+    examples: ["Some real strengths here, and one ingredient worth knowing.", "A short, simple label, with one thing to keep in mind."],
   },
 ];
 
