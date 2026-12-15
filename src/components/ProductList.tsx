@@ -87,8 +87,7 @@ export default function ProductList({ initial }: { initial: Target[] }) {
   return (
     <div className="space-y-4">
       <p className="text-sm text-neutral-500">
-        {wanted} marked <strong>Wanted next</strong>: members see the top 5 on their rewards page, and new scripts pick tomorrow&apos;s scan from this list
-        (rivals of the product first).
+        {wanted} marked <strong>Wanted next</strong>: members see the top 5 on their rewards page.
       </p>
       <div className="flex flex-wrap gap-2">
         <select value={store} onChange={(e) => setStore(e.target.value)} aria-label="Store" className={input}>

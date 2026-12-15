@@ -159,7 +159,8 @@ test("prompt: groups and tone in, no numeric scores, ends on a question rule", (
   assert.match(p, /COUNTS FOR THIS LABEL/);
   assert.match(p, /sits on the lower side/); // under 60: the lower-side summary, by the rubric
   assert.doesNotMatch(p, /SUMMARY FOR THIS PRODUCT: by the scoring rubric, this ingredient list is mostly on the good side/);
-  assert.match(p, /BE UNBIASED/);
+  assert.match(p, /STRAIGHT TALK, STILL FAIR/);
+  assert.match(p, /PROS[^]*CONS[^]*HEALTH RISKS TO KNOW[^]*BOTTOM LINE/); // the straight-talk order
   assert.doesNotMatch(p, /saving the very worst for last|mystery with a reveal|what's hiding/);
   assert.match(p, /Do you eat this\?/);
   assert.match(p, /never say or show any numeric score/i);
@@ -174,7 +175,7 @@ test("prompt: empty group is shown as none", () => {
   assert.match(p, /THE BEST ingredient on this label[^]*Oats \[good\][^]*THE WORST ingredients on this label[^]*\(none\)/); // one good ingredient: best only
   assert.match(p, /skip this section/);
   assert.match(p, /NO worst ingredients/);
-  assert.match(p, /nothing to warn about on this label/);
+  assert.match(p, /Nothing on this label is flagged/);
   assert.doesNotMatch(p, /sits on the lower side/);
   const c = pickCandidates(ings);
   assert.deepEqual([c.best.length, c.worst.length], [2, 5]); // water skipped; best only good, worst only fair/poor
@@ -257,8 +258,8 @@ test("parseScript keeps valid sections; parseTone falls back", () => {
   assert.equal(out.scenes[0].section, "hook");
   assert.equal(out.scenes[1].section, undefined);
   assert.equal(parseTone("calm"), "calm");
-  assert.equal(parseTone("shouting"), "friendly");
-  assert.equal(parseTone(undefined), "friendly");
+  assert.equal(parseTone("shouting"), "straight");
+  assert.equal(parseTone(undefined), "straight");
 });
 
 import { speechBody } from "./elevenlabs.ts";
@@ -288,13 +289,14 @@ test("parseDelivery falls back to As cloned", () => {
   assert.equal(parseDelivery(null), "original");
 });
 
-test("script prompt asks for neutral signposts at 15s, 35s and a closing, and a nameless teaser", () => {
-  const p = buildPrompt({ productName: "Oat Bar", overall: 52, allergens: [], ingredients: [{ name: "Oats", score: 95, reason: null }] });
+test("script prompt asks for signposts at 15s and 35s, a generic follow line, and no next-scan pick", () => {
+  const p = buildPrompt({ productName: "Oat Bar", overall: 52, allergens: ["milk"], ingredients: [{ name: "Oats", score: 95, reason: null }, { name: "Sugar", score: 20, reason: null }] });
   assert.match(p, /Near 0:15/);
   assert.match(p, /Near 0:35/);
-  assert.match(p, /Closing: end the "outro"/);
-  assert.match(p, /final question/);
-  assert.match(p, /NEVER names the product, the brand or the store/);
+  assert.match(p, /follow \(or subscribe\) for the next scan/);
+  assert.match(p, /Never name or hint at the next product/);
+  assert.match(p, /allergens on the label \(milk\)/); // allergens are called out in the health risks
+  assert.doesNotMatch(p, /next_scan|TOMORROW'S SCAN|teaser/i);
   assert.doesNotMatch(p, /Is it any better\?/);
 });
 

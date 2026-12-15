@@ -50,7 +50,7 @@ test("parseRefine changes one line or every line, and rejects a changed line cou
   assert.throws(() => parseRefine('{"lines":["only one"]}', { script: saved, productName: null, ingredients: [] }));
 });
 
-test("parseScript reads tomorrow's scan and keeps it through a save", () => {
+test("parseScript still reads the next-scan pick saved on older scripts", () => {
   const out = parseScript('{"title":"T","scenes":[{"seconds":4,"visual":"a","voiceover":"x"}],"next_scan":{"product":"Rao\'s Marinara","why":"Same brand","teaser":"Tomorrow: the marinara."}}');
   assert.equal(out.next?.product, "Rao's Marinara");
   assert.equal(parseScript(JSON.stringify(out)).next?.teaser, "Tomorrow: the marinara.");
@@ -66,34 +66,7 @@ test("tomorrow's scan keeps its list id through a save, and reads a model ref", 
   assert.equal(fromModel.next?.targetId, "T4");
 });
 
-import { GENERIC_TEASER, hideNextName, loadedWord, namesProduct } from "./script.ts";
-
-test("tomorrow's teaser never names the product, its brand or its store", () => {
-  assert.ok(namesProduct("Tomorrow: Chips Ahoy.", "Chips Ahoy"));
-  assert.ok(namesProduct("Tomorrow: Rao's sauce, head to head.", "Rao's Marinara"));
-  assert.ok(!namesProduct("Tomorrow: another bag of chips.", "Chips Ahoy")); // category word, not the brand
-  assert.ok(!namesProduct("Tomorrow: a store-brand version.", "Kirkland Signature Granola"));
-  assert.ok(!namesProduct("Rao's again tomorrow", "Rao's Marinara", "Rao's Arrabbiata")); // same brand as today's product
-
-  const s = hideNextName(saved);
-  assert.equal(s.next?.teaser, GENERIC_TEASER);
-  assert.equal(s.next?.product, "Chips Ahoy"); // the admin still sees the pick
-
-  const spoken: VideoScript = {
-    title: "T",
-    scenes: [{ seconds: 8, visual: "v", voiceover: "Mostly fine. Tomorrow: Chips Ahoy. Do you eat this?", section: "outro" }],
-    next: { product: "Chips Ahoy", why: "", teaser: "Tomorrow: another cookie from the same aisle." },
-  };
-  assert.equal(hideNextName(spoken).scenes[0].voiceover, "Mostly fine. Tomorrow: another cookie from the same aisle. Do you eat this?");
-
-  const byStore = hideNextName({ ...spoken, scenes: [], next: { product: "Granola", store: "Costco", why: "", teaser: "Tomorrow: the Costco one." } });
-  assert.equal(byStore.next?.teaser, GENERIC_TEASER);
-
-  const clean: VideoScript = { ...spoken, scenes: [{ seconds: 4, visual: "v", voiceover: "Tomorrow: another cookie from the same aisle." }] };
-  assert.equal(hideNextName(clean), clean); // nothing to hide: untouched
-  const mine: VideoScript = { ...spoken, scenes: [{ ...spoken.scenes[0], edited: true }] };
-  assert.equal(hideNextName(mine).scenes[0].voiceover, mine.scenes[0].voiceover); // your own words stay
-});
+import { loadedWord } from "./script.ts";
 
 test("loaded words are caught; neutral ones are not", () => {
   const one = (voiceover: string, edited = false): VideoScript => ({ title: "T", scenes: [{ seconds: 4, visual: "v", voiceover, edited }] });
