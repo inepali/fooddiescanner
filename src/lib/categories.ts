@@ -158,7 +158,7 @@ export function findCategory(slug: string | null | undefined): CategoryRef | nul
 }
 
 /** True for a subcategory slug (what a scan stores). */
-export function isSubSlug(slug: unknown): slug is string {
+export function isSubSlug(slug: unknown): boolean {
   return typeof slug === "string" && !!BY_SLUG.get(slug)?.sub;
 }
 

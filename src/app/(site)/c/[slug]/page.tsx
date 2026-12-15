@@ -34,7 +34,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 export default async function CategoryPage({ params, searchParams }: Props) {
   const slug = (await params).slug;
   const ref = findCategory(slug);
-  if (!ref) notFound();
+  if (!ref) return notFound();
   const sort = readSort((await searchParams).sort);
   const [scans, counts] = await Promise.all([
     orEmpty(() => categoryScans(supabase(), slugsFor(ref), sort), []),
