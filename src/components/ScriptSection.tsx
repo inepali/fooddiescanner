@@ -7,10 +7,10 @@ import { DEFAULT_TONE, TONES, type Tone } from "@/lib/tones";
 
 const SECTION_CHIP: Record<string, { label: string; cls: string }> = {
   hook: { label: "Hook", cls: "bg-neutral-100 text-neutral-700" },
-  good: { label: "The good", cls: "bg-green-100 text-green-800" },
-  fair: { label: "So-so", cls: "bg-yellow-100 text-yellow-800" },
-  poor: { label: "Watch out", cls: "bg-red-100 text-red-800" },
-  outro: { label: "Question", cls: "bg-indigo-100 text-indigo-800" },
+  good: { label: "Pros", cls: "bg-green-100 text-green-800" },
+  fair: { label: "Cons", cls: "bg-yellow-100 text-yellow-800" },
+  poor: { label: "Health risks", cls: "bg-red-100 text-red-800" },
+  outro: { label: "Bottom line", cls: "bg-indigo-100 text-indigo-800" },
 };
 
 export default function ScriptSection({
