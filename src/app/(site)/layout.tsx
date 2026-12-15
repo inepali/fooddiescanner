@@ -22,6 +22,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
           <span className="font-display text-[22px] font-extrabold tracking-tight">Fooddie Scanner</span>
         </Link>
         <nav aria-label="Main" className="hidden items-center gap-7 text-[15px] font-medium md:flex">
+          <Link href="/c" className="text-[#14201A] hover:text-[#1E6B45]">Categories</Link>
           <Link href="/#recent" className="text-[#14201A] hover:text-[#1E6B45]">Browse scans</Link>
           <Link href="/#scoring" className="text-[#14201A] hover:text-[#1E6B45]">How scoring works</Link>
           <Link href="/#ingredients" className="text-[#14201A] hover:text-[#1E6B45]">Ingredients</Link>
@@ -44,6 +45,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
             <nav aria-label="Library" className="flex flex-col gap-2.5 text-[15px]">
               <span className="font-bold text-white">Library</span>
               <Link href="/search" className="text-[#C9D3CB] hover:text-white">Search all scans</Link>
+              <Link href="/c" className="text-[#C9D3CB] hover:text-white">Browse by category</Link>
               <Link href="/#ingredients" className="text-[#C9D3CB] hover:text-white">Most-flagged ingredients</Link>
               <Link href="/#scoring" className="text-[#C9D3CB] hover:text-white">How scoring works</Link>
               <Link href="/scoring-rubric" className="text-[#C9D3CB] hover:text-white">Scoring rubric</Link>

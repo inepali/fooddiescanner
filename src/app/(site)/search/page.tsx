@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import SearchBar from "@/components/site/SearchBar";
 import ScanCard from "@/components/site/ScanCard";
 import { supabase } from "@/lib/supabase";
@@ -26,6 +27,9 @@ export default async function SearchPage({ searchParams }: Props) {
       <div className="flex flex-col items-center gap-6 pb-12 text-center">
         <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl">{q ? "Search the library" : "All scans"}</h1>
         <SearchBar defaultValue={q} autoFocus={!q} />
+        <Link href="/c" className="text-[15px] font-semibold text-[#1E6B45]">
+          Or browse by category →
+        </Link>
       </div>
 
       <div className="mb-6 flex flex-wrap items-end justify-between gap-3">

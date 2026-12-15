@@ -11,6 +11,8 @@ export async function middleware(req: NextRequest) {
 
   // The public library: home, search and report pages (/p/<id>). They only ever show scans you turned public.
   if (path === "/" || path === "/search" || path.startsWith("/p/")) return NextResponse.next();
+  // The category directory: /c and /c/<aisle or category>.
+  if (path === "/c" || path.startsWith("/c/")) return NextResponse.next();
   if (path === "/robots.txt" || path === "/sitemap.xml") return NextResponse.next();
   // Rewards members: they have their own Supabase email + password sign-in, checked by each route.
   // /api/invites is NOT here: making invite codes stays behind APP_PASSWORD.

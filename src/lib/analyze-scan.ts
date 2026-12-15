@@ -5,6 +5,7 @@ import { analyzeIngredientText, analyzeLabel } from "./analyze.ts";
 import { getMedia } from "./storage.ts";
 import { applyCaps, bandFor, normalizeName, overallScore } from "./scoring.ts";
 import { blendScores, externalScore, fetchByBarcode, lookupProduct } from "./openfoodfacts.ts";
+import { categorizeScan } from "./categorize.ts";
 
 
 type RefRow = { id: string; canonical_name: string; aliases: string[] | null; score: number };
@@ -136,6 +137,13 @@ export async function analyzeScan(id: string) {
       })
       .eq("id", id);
     if (job) await db.from("jobs").update({ status: "done" }).eq("id", job.id);
+
+    // Directory category (keeps one you already set). Never fails the scan.
+    try {
+      await categorizeScan(db, id);
+    } catch (err) {
+      console.error("[categorize]", err instanceof Error ? err.message : err);
+    }
 
     return NextResponse.json({ id });
   } catch (err) {

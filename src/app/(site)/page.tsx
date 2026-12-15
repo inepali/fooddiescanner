@@ -2,9 +2,10 @@ import Link from "next/link";
 import SearchBar from "@/components/site/SearchBar";
 import ScanCard from "@/components/site/ScanCard";
 import { supabase } from "@/lib/supabase";
-import { BAND_LABEL, BAND_STYLE, libraryStats, mostFlagged, orEmpty, recentScans } from "@/lib/library";
+import { BAND_LABEL, BAND_STYLE, categoryCounts, libraryStats, mostFlagged, orEmpty, recentScans } from "@/lib/library";
 import type { Band } from "@/lib/scoring";
 import ContactForm from "@/components/site/ContactForm";
+import AisleGrid from "@/components/site/AisleGrid";
 import { MAX_MEMBER_VIDEOS, POINTS, VIDEO_MAX_S, VIDEO_MIN_S } from "@/lib/member-scan";
 
 // Rebuilt at most every 5 minutes, so a scan you make public shows up shortly after.
@@ -108,10 +109,11 @@ const h2 = "font-display text-4xl font-extrabold tracking-tight sm:text-[44px] s
 const wrap = "mx-auto max-w-6xl px-5 sm:px-8";
 
 export default async function Home() {
-  const [recent, flagged, stats] = await Promise.all([
+  const [recent, flagged, stats, counts] = await Promise.all([
     orEmpty(() => recentScans(supabase(), 6), []),
     orEmpty(() => mostFlagged(supabase(), 6), []),
     orEmpty(() => libraryStats(supabase()), { products: 0, ingredients: 0 }),
+    orEmpty(() => categoryCounts(supabase()), new Map<string, number>()),
   ]);
   const chips = flagged.slice(0, 5).map((f) => f.name);
 
@@ -188,6 +190,22 @@ export default async function Home() {
           )}
         </div>
       </section>
+
+      {/* CATEGORIES (shown once scans are tagged) */}
+      {counts.size > 0 && (
+        <section id="categories" className={`${wrap} flex scroll-mt-6 flex-col gap-8 py-20`}>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="space-y-2">
+              <h2 className={h2}>Browse by category</h2>
+              <p className="text-[17px] text-[#3C4A42]">Every label, grouped the way you shop.</p>
+            </div>
+            <Link href="/c" className="text-base font-semibold">
+              All categories →
+            </Link>
+          </div>
+          <AisleGrid counts={counts} compact />
+        </section>
+      )}
 
       {/* HOW IT WORKS */}
       <section className={`${wrap} flex flex-col gap-12 py-24`}>

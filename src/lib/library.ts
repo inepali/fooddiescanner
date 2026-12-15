@@ -200,3 +200,30 @@ export async function orEmpty<T>(load: () => Promise<T>, fallback: T): Promise<T
     return fallback;
   }
 }
+
+/** How many public scans each subcategory has (slug → count). Untagged scans are not counted. */
+export async function categoryCounts(db: SupabaseClient): Promise<Map<string, number>> {
+  const { data, error } = await published(db.from("scans").select("category")).not("category", "is", null);
+  if (error) throw new Error(`Could not load categories: ${error.message}`);
+  const counts = new Map<string, number>();
+  for (const r of (data ?? []) as { category: string }[]) counts.set(r.category, (counts.get(r.category) ?? 0) + 1);
+  return counts;
+}
+
+export type CategorySort = "new" | "score";
+
+/** Public scans in these subcategories: newest first, or highest score first. */
+export async function categoryScans(db: SupabaseClient, slugs: string[], sort: CategorySort = "new", limit = 120): Promise<ScanCard[]> {
+  if (slugs.length === 0) return [];
+  let q = published(db.from("scans").select(CARD_COLS)).in("category", slugs);
+  q = sort === "score" ? q.order("overall_score", { ascending: false }).order("created_at", { ascending: false }) : q.order("created_at", { ascending: false });
+  const { data, error } = await q.limit(limit);
+  if (error) throw new Error(`Could not load scans: ${error.message}`);
+  return toCards(db, (data ?? []) as ScanRow[]);
+}
+
+/** A public scan's category slug, or null (also null before migration 0025). */
+export async function scanCategory(db: SupabaseClient, id: string): Promise<string | null> {
+  const { data, error } = await db.from("scans").select("category").eq("id", id).maybeSingle();
+  return error ? null : ((data?.category as string | null) ?? null);
+}
