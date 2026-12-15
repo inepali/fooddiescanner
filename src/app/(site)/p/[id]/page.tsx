@@ -8,6 +8,8 @@ import Image from "next/image";
 import ScoreRing from "@/components/ScoreRing";
 import OffGrades from "@/components/site/OffGrades";
 import { coverImagePath, pickCoverRow } from "@/lib/media";
+import { scanCategory } from "@/lib/library";
+import { findCategory } from "@/lib/categories";
 
 // Cached and rebuilt at most every 10 minutes, so crawlers and shared links don't re-render it on every visit.
 // Renaming, unpublishing or deleting a scan refreshes it right away (revalidatePath in /api/scans/[id]).
@@ -58,7 +60,8 @@ async function load(id: string) {
     .sort((a, b) => a.sort_order - b.sort_order)
     .slice(0, 4);
   const photos = [cover, ...extra].filter((m): m is (typeof rows)[number] => !!m).map((m) => coverImagePath(m.id));
-  return { scan, ingredients: (ings ?? []) as Ing[], photos };
+  const category = findCategory(await scanCategory(db, id));
+  return { scan, ingredients: (ings ?? []) as Ing[], photos, category };
 }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -81,7 +84,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function PublicScanPage({ params }: { params: Promise<{ id: string }> }) {
   const data = await load((await params).id);
   if (!data) notFound();
-  const { scan, ingredients, photos } = data;
+  const { scan, ingredients, photos, category } = data;
   const score = scan.overall_score as number;
   const band = bandFor(score);
   const allergens: string[] = scan.allergens ?? [];
@@ -89,9 +92,19 @@ export default async function PublicScanPage({ params }: { params: Promise<{ id:
 
   return (
     <div className="mx-auto max-w-2xl space-y-8 px-5 pb-24 pt-4 sm:px-8">
-      <Link href="/search" className="inline-flex min-h-11 items-center text-[15px] font-semibold text-[#1E6B45]">
-        ← Back to the library
-      </Link>
+      {category?.sub ? (
+        <nav aria-label="Breadcrumb" className="flex min-h-11 flex-wrap items-center gap-1.5 text-[15px] font-semibold text-[#1E6B45]">
+          <Link href="/c">Categories</Link>
+          <span aria-hidden className="text-[#8A968E]">›</span>
+          <Link href={`/c/${category.aisle.slug}`}>{category.aisle.name}</Link>
+          <span aria-hidden className="text-[#8A968E]">›</span>
+          <Link href={`/c/${category.sub.slug}`}>{category.sub.name}</Link>
+        </nav>
+      ) : (
+        <Link href="/search" className="inline-flex min-h-11 items-center text-[15px] font-semibold text-[#1E6B45]">
+          ← Back to the library
+        </Link>
+      )}
       <header className="space-y-3 rounded-3xl border border-[#E2E6DE] bg-white p-4 shadow-sm sm:p-5">
         <div className="flex items-center gap-4">
           {photos[0] && (

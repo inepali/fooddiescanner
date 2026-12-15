@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { STORES, TARGET_STATUSES, type Target, type TargetStatus } from "@/lib/targets";
+import { AISLES } from "@/lib/categories";
 
 const CHIP: Record<TargetStatus, string> = {
   next: "bg-amber-100 text-amber-800",
@@ -154,7 +155,19 @@ export default function ProductList({ initial }: { initial: Target[] }) {
               <option key={s}>{s}</option>
             ))}
           </select>
-          <input value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="Category (e.g. Cereal)" className={input} />
+          {/* Same categories as the public directory (/c). Older items keep the text they were saved with. */}
+          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} aria-label="Category" className={input}>
+            <option value="">Category…</option>
+            {AISLES.map((a) => (
+              <optgroup key={a.slug} label={a.name}>
+                {a.subs.map((c) => (
+                  <option key={c.slug} value={c.name}>
+                    {c.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
           <input
             value={form.compare_group}
             onChange={(e) => setForm({ ...form, compare_group: e.target.value })}

@@ -3,6 +3,7 @@ import LargeTitle from "@/components/LargeTitle";
 import AppShell from "@/components/AppShell";
 import { supabase } from "@/lib/supabase";
 import DeleteScanButton from "@/components/DeleteScanButton";
+import TagCategoriesButton from "@/components/TagCategoriesButton";
 import { bandFor, type Band } from "@/lib/scoring";
 import { coversByScan } from "@/lib/media";
 import { mediaUrls } from "@/lib/storage";
@@ -60,12 +61,15 @@ export default async function HistoryPage({ searchParams }: Props) {
   if (waitingOnly) q = q.eq("review_status", "pending");
   // Counts over every analyzed scan (not just the 200 listed). Public = in the public library.
   const analyzedCount = () => db.from("scans").select("id", { count: "exact", head: true }).eq("status", "analyzed").not("overall_score", "is", null);
-  const [{ data, error }, { count: waiting }, { count: totalCount }, { count: publicCount }] = await Promise.all([
+  const [{ data, error }, { count: waiting }, { count: totalCount }, { count: publicCount }, untaggedRes] = await Promise.all([
     q,
     db.from("scans").select("id", { count: "exact", head: true }).eq("review_status", "pending"),
     analyzedCount(),
     analyzedCount().eq("is_public", true),
+    analyzedCount().is("category", null),
   ]);
+  // Before migration 0025 the column doesn't exist: just hide the tagging card.
+  const untagged = untaggedRes.error ? 0 : (untaggedRes.count ?? 0);
   const total = totalCount ?? 0;
   const publicScans = publicCount ?? 0;
   if (error) throw new Error(`Could not load history: ${error.message}`);
@@ -128,6 +132,8 @@ export default async function HistoryPage({ searchParams }: Props) {
             </div>
           ))}
         </div>
+
+        {untagged > 0 && <TagCategoriesButton untagged={untagged} />}
 
         <div className="flex flex-wrap gap-2">
           <Link href="/history" className={tab(!waitingOnly && !needsPhotoOnly)} aria-current={!waitingOnly && !needsPhotoOnly ? "page" : undefined}>

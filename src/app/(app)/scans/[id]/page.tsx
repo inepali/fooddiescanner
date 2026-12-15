@@ -10,6 +10,7 @@ import ScoreRing from "@/components/ScoreRing";
 import CoverPhoto from "@/components/CoverPhoto";
 import { BAND_LABEL, IngredientList, OffCrossCheck, type BreakdownIngredient } from "@/components/ScanBreakdown";
 import ProductName from "@/components/ProductName";
+import CategoryPicker from "@/components/CategoryPicker";
 import ScriptSection from "@/components/ScriptSection";
 import { isMock } from "@/lib/mock";
 import { mediaUrl, mediaUrls, type MediaBucket } from "@/lib/storage";
@@ -171,6 +172,10 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
   const allergens: string[] = scan.allergens ?? [];
   const off = (scan.off_data ?? null) as OffSummary | null;
 
+  // Separate query so the page still works before migration 0025 adds the column.
+  const { data: catRow, error: catError } = await supabase().from("scans").select("category").eq("id", id).maybeSingle();
+  const category = catError ? undefined : ((catRow?.category as string | null) ?? null);
+
   const ingredientsPanel = (
     <div className="space-y-6">
       {off && <OffCrossCheck off={off} labelScore={scan.label_score} externalScore={scan.external_score} overall={overall} />}
@@ -192,6 +197,7 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
           {allergens.length > 0 && (
             <p className="text-sm text-neutral-500">Contains: {allergens.join(", ")}</p>
           )}
+          {category !== undefined && <CategoryPicker scanId={id} initial={category} />}
         </div>
       </header>
 
