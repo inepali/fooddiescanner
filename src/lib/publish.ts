@@ -133,13 +133,15 @@ export async function publishComparisonYouTube(id: string, opts: PublishOptions 
     hashtags: copy.hashtags ?? [],
   };
 
-  const { data: existing } = await db
+  const { data: existing, error: lookupError } = await db
     .from("social_posts")
     .select("id, status")
     .eq("comparison_id", id)
     .eq("platform", "youtube")
     .eq("video_path", videoPath)
     .in("status", ["processing", "published"]);
+  // Checked before uploading, so a missing migration can't leave an untracked video on YouTube.
+  if (lookupError) throw new HttpError("Run migration 0026_comparison_posts.sql in Supabase first.", 500);
   if (existing && existing.length > 0 && !opts.again) {
     throw new HttpError("This video is already posted to YouTube. Choose 'Post again' to send it anyway.", 409);
   }
