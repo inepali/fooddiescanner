@@ -6,7 +6,7 @@ import PostScheduler from "./PostScheduler";
 import { useRouter } from "next/navigation";
 import { DEFAULT_DELIVERY, DELIVERIES, type Delivery } from "@/lib/delivery";
 import { withPublicLink } from "@/lib/public-link";
-import { withDisclaimer } from "@/lib/disclaimer";
+import { withDisclaimer, withHashtagsBeforeDisclaimer } from "@/lib/disclaimer";
 import { SITE_URL } from "@/lib/site";
 import { REVEAL_CHOICES, type RevealChoice } from "@/lib/reveal";
 import { POSITIONS, type CustomLine, type LinePosition } from "@/lib/custom-lines";
@@ -1039,7 +1039,11 @@ export default function ScanWorkspace(props: StudioProps) {
                     copyText(
                       c.platform,
                       // YouTube ignores every hashtag when a description has more than 15, so only the first few go in the text.
-                      `${d.title}\n\n${withPublicLink(withDisclaimer(d.description), publicUrl)}\n\n${c.platform === "youtube" ? d.tags.split(/\s+/).filter(Boolean).slice(0, 4).join(" ") : d.tags}`,
+                      // Hashtags go on their own line just above the disclaimer.
+                      `${d.title}\n\n${withHashtagsBeforeDisclaimer(
+                        withPublicLink(withDisclaimer(d.description), publicUrl),
+                        c.platform === "youtube" ? d.tags.split(/\s+/).filter(Boolean).slice(0, 4).join(" ") : d.tags,
+                      )}`,
                     )
                   }
                   aria-live="polite"
