@@ -170,3 +170,7 @@ Once the final video is rendered, the **Best time to post** card (under the vide
 3. **Video**: 1080x1920, 3-5 minutes. Each scene shows the footage of the product it talks about (uploaded videos and member videos, continuing where the last cut stopped; photos with a slow zoom when a product has no video), cuts of at most 9 s, a product label with its score at the top, captions, and the disclaimer at the end. Up to `COMPARE_CLIPS_PER_PRODUCT` (default 3) videos per product are used.
 
 Needs migration `0023_comparisons.sql`. With `RENDER_WORKER_URL` set, the render runs on the worker's new `POST /render-comparison`, so **rebuild and redeploy the worker** (see worker/README.md).
+
+## Post a comparison to YouTube
+
+Comparison page → Social copy → YouTube card → **Post to YouTube**. It uploads the **Landscape (1920×1080)** cut as a regular YouTube video (no `#Shorts`), so render Landscape first. Scan videos keep posting as Shorts. Needs migration `0026_comparison_posts.sql`. Hashtags now sit on their own line just above the disclaimer in every caption (Copy all and Post now).

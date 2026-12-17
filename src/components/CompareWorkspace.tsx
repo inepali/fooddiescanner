@@ -9,6 +9,7 @@ import { DELIVERIES, DEFAULT_DELIVERY, type Delivery } from "@/lib/delivery";
 import { usePoll } from "@/lib/use-poll";
 import type { CompareScript } from "@/lib/compare-script";
 import type { CopyResult, SocialCopy } from "@/lib/copy";
+import { withHashtagsBeforeDisclaimer } from "@/lib/disclaimer";
 
 export type CompareItem = { n: number; id: string; name: string; score: number | null; thumb: string | null; videos: number; photos: number };
 
@@ -350,7 +351,7 @@ export default function CompareWorkspace(p: Props) {
         {p.socialCopy && (
           <div className="space-y-3">
             {(["tiktok", "instagram", "youtube"] as const).map((pl) => (
-              <CopyCard key={pl} id={p.id} platform={pl} copy={p.socialCopy![pl]} disabled={busy !== null} />
+              <CopyCard key={pl} id={p.id} platform={pl} copy={p.socialCopy![pl]} disabled={busy !== null} hasLandscape={Boolean(p.landscapeUrl)} />
             ))}
           </div>
         )}
@@ -379,7 +380,19 @@ export default function CompareWorkspace(p: Props) {
 
 const PLATFORM_LABEL = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" } as const;
 
-function CopyCard({ id, platform, copy, disabled }: { id: string; platform: keyof typeof PLATFORM_LABEL; copy: SocialCopy; disabled: boolean }) {
+function CopyCard({
+  id,
+  platform,
+  copy,
+  disabled,
+  hasLandscape,
+}: {
+  id: string;
+  platform: keyof typeof PLATFORM_LABEL;
+  copy: SocialCopy;
+  disabled: boolean;
+  hasLandscape: boolean;
+}) {
   const router = useRouter();
   const [title, setTitle] = useState(copy.title);
   const [description, setDescription] = useState(copy.description);
@@ -393,8 +406,29 @@ function CopyCard({ id, platform, copy, disabled }: { id: string; platform: keyo
 
   const hashtags = tags.split(/[\s,]+/).map((t) => t.replace(/^#/, "")).filter(Boolean);
   const dirty = title !== copy.title || description !== copy.description || hashtags.join(" ") !== copy.hashtags.join(" ");
-  // YouTube tags go in their own field; the others take hashtags in the caption.
-  const full = platform === "youtube" ? `${title}\n\n${description}` : `${title}\n\n${description}\n\n${hashtags.map((t) => `#${t}`).join(" ")}`;
+  // YouTube tags go in their own field; the others take hashtags on their own line just above the disclaimer.
+  const full =
+    platform === "youtube"
+      ? `${title}\n\n${description}`
+      : `${title}\n\n${withHashtagsBeforeDisclaimer(description, hashtags.map((t) => `#${t}`).join(" "))}`;
+  const [ytPrivacy, setYtPrivacy] = useState<"private" | "unlisted" | "public">("private");
+  const [posted, setPosted] = useState<string | null>(null);
+  const postYouTube = async (again = false) => {
+    if (dirty) {
+      setState("Save your edits first.");
+      return;
+    }
+    setState("Uploading to YouTube… this can take a few minutes.");
+    try {
+      const row = await send<{ permalink: string | null }>(`/api/comparisons/${id}/post`, { privacy: ytPrivacy, again });
+      setPosted(row.permalink);
+      setState("Posted to YouTube");
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "Posting failed.";
+      if (/Post again/.test(msg) && confirm(`${msg}\n\nPost it again?`)) return postYouTube(true);
+      setState(msg);
+    }
+  };
 
   const copyText = async (text: string, what: string) => {
     try {
@@ -448,6 +482,39 @@ function CopyCard({ id, platform, copy, disabled }: { id: string; platform: keyo
         )}
         {state && <span className="text-sm text-neutral-500">{state}</span>}
       </div>
+      {platform === "youtube" && (
+        <div className="space-y-2 border-t pt-2">
+          <p className="text-xs text-neutral-500">
+            Posts the landscape (1920×1080) cut as a regular YouTube video, not a Short. Until Google audits the app, YouTube keeps it private.
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={ytPrivacy}
+              onChange={(e) => setYtPrivacy(e.target.value as typeof ytPrivacy)}
+              className="rounded-lg border px-2 py-1.5 text-sm"
+              aria-label="YouTube visibility"
+            >
+              <option value="private">Private</option>
+              <option value="unlisted">Unlisted</option>
+              <option value="public">Public</option>
+            </select>
+            <button
+              type="button"
+              className="rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50"
+              disabled={disabled || !hasLandscape || state?.startsWith("Uploading")}
+              onClick={() => void postYouTube()}
+            >
+              Post to YouTube
+            </button>
+            {!hasLandscape && <span className="text-xs text-neutral-500">Render the Landscape video first.</span>}
+            {posted && (
+              <a href={posted} target="_blank" rel="noreferrer" className="text-sm text-blue-700 underline">
+                Open on YouTube
+              </a>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

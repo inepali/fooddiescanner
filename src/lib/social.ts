@@ -28,13 +28,11 @@ export async function writeSocialCopy(db: SupabaseClient, scanId: string): Promi
     .order("position");
 
   let scriptTitle: string | null = null;
-  let nextTeaser: string | null = null;
   const video = await latestVideo(db, scanId);
   if (video?.script) {
     try {
       const script = parseScript(video.script);
       scriptTitle = script.title;
-      nextTeaser = script.next?.teaser || null;
     } catch {
       // unreadable script: copy is still fine without its title
     }
@@ -47,7 +45,7 @@ export async function writeSocialCopy(db: SupabaseClient, scanId: string): Promi
     productName: scan.product_name,
     overall: scan.overall_score,
     scriptTitle,
-    nextTeaser,
+    // No "tomorrow's video" teaser in captions any more (dropped from the scripts too).
     offFacts: offFactsLine(scan.off_data),
     ingredients: (ings ?? []).map((i) => ({ name: i.raw_name as string, score: (i.score as number | null) ?? 50 })),
   });
