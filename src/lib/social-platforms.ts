@@ -1,6 +1,8 @@
 // TikTok and Instagram OAuth + publishing calls. Endpoints follow the official
 // docs (TikTok Content Posting API, Instagram API with Instagram Login).
 
+import { withHashtagsBeforeDisclaimer } from "./disclaimer.ts";
+
 export type Platform = "tiktok" | "instagram" | "youtube";
 export const PLATFORMS: Platform[] = ["tiktok", "instagram", "youtube"];
 export const PLATFORM_LABEL: Record<Platform, string> = { tiktok: "TikTok", instagram: "Instagram", youtube: "YouTube" };
@@ -264,7 +266,8 @@ export async function refreshTokens(platform: Platform, current: { accessToken: 
 /** Title + description + hashtags as one caption, cut to the 2200-character limit both apps share. */
 export function buildCaption(c: { title: string; description: string; hashtags: string[] }, max = 2200): string {
   const tags = c.hashtags.map((h) => `#${h.replace(/^#/, "")}`).join(" ");
-  const full = [c.title.trim(), c.description.trim(), tags].filter(Boolean).join("\n\n");
+  // Hashtags go on their own line just above the disclaimer (at the end if there is none).
+  const full = [c.title.trim(), withHashtagsBeforeDisclaimer(c.description, tags)].filter(Boolean).join("\n\n");
   if (full.length <= max) return full;
   // Keep the hashtags; trim the description.
   const head = [c.title.trim()].filter(Boolean).join("\n\n");
@@ -402,8 +405,10 @@ export async function instagramAdvance(token: string, igId: string, containerId:
 
 // ---------- YouTube publishing ----------
 
-/** Hashtags shown in the description. YouTube ignores ALL of them if there are more than 15, and shows the first 3 above the title. */
-export const YOUTUBE_DESCRIPTION_TAGS = 5;
+/** Hashtags shown in the description (the rest are hidden tags). YouTube ignores ALL of them past 15, and Shorts do best with 1-3. */
+export const YOUTUBE_DESCRIPTION_TAGS = 3;
+/** Regular (landscape) videos, such as comparisons, keep a few more. */
+export const YOUTUBE_REGULAR_DESCRIPTION_TAGS = 5;
 
 /**
  * YouTube title (max 100), description (max 5000) and hidden tags (max 500 characters in total).
@@ -412,11 +417,17 @@ export const YOUTUBE_DESCRIPTION_TAGS = 5;
 export function youtubeMetadata(
   c: { title: string; description: string; hashtags: string[] },
   privacy: YouTubePrivacy,
+  /** false for a regular (landscape) video, such as a comparison: no #Shorts tag. */
+  shorts = true,
 ) {
   const title = (c.title.trim() || "Ingredient check").slice(0, 100);
-  const tags = c.hashtags.slice(0, YOUTUBE_DESCRIPTION_TAGS - 1).map((h) => `#${h.replace(/^#/, "")}`);
-  if (!tags.some((t) => t.toLowerCase() === "#shorts")) tags.push("#Shorts");
-  const description = [c.description.trim(), tags.join(" ")].filter(Boolean).join("\n\n").slice(0, 5000);
+  const tags = c.hashtags
+    .map((h) => `#${h.replace(/^#/, "")}`)
+    .filter((t) => t.length > 1 && (shorts || t.toLowerCase() !== "#shorts"))
+    .slice(0, shorts ? YOUTUBE_DESCRIPTION_TAGS - 1 : YOUTUBE_REGULAR_DESCRIPTION_TAGS);
+  if (shorts && !tags.some((t) => t.toLowerCase() === "#shorts")) tags.push("#Shorts");
+  // Hashtags go on their own line just above the disclaimer (at the end if there is none).
+  const description = withHashtagsBeforeDisclaimer(c.description, tags.join(" ")).slice(0, 5000);
   const keywords: string[] = [];
   let used = 0;
   for (const h of c.hashtags) {

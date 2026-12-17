@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import ScanCard from "@/components/site/ScanCard";
+import SortToggle from "@/components/site/SortToggle";
 import { supabase } from "@/lib/supabase";
-import { categoryCounts, categoryScans, orEmpty, type CategorySort } from "@/lib/library";
+import { categoryCounts, categoryScans, orEmpty, type ScanCard as Card } from "@/lib/library";
 import { findCategory, slugsFor } from "@/lib/categories";
 
 // Rebuilt at most every 5 minutes (and right away when a scan's category or public page changes).
@@ -13,35 +14,37 @@ export function generateStaticParams() {
   return [];
 }
 
-type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ sort?: string | string[] }> };
+// No searchParams here: this page is cached (revalidate), and reading the query string would make it fail at runtime.
+type Props = { params: Promise<{ slug: string }> };
 
-const readSort = (v: string | string[] | undefined): CategorySort => ((Array.isArray(v) ? v[0] : v) === "score" ? "score" : "new");
-
-export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const ref = findCategory((await params).slug);
   if (!ref) return { title: "Not found", robots: { index: false } };
   const name = ref.sub?.name ?? ref.aisle.name;
-  const sorted = readSort((await searchParams).sort) === "score";
   return {
     title: `${name}: ingredient breakdowns`,
     description: `${name} labels scanned and scored ingredient by ingredient. Compare what's in each product, in plain English.`,
     alternates: { canonical: `/c/${ref.sub?.slug ?? ref.aisle.slug}` },
-    // The score-sorted view is the same list in another order: index the default one.
-    ...(sorted ? { robots: { index: false, follow: true } } : {}),
   };
 }
 
-export default async function CategoryPage({ params, searchParams }: Props) {
+export default async function CategoryPage({ params }: Props) {
   const slug = (await params).slug;
   const ref = findCategory(slug);
-  if (!ref) notFound();
-  const sort = readSort((await searchParams).sort);
+  if (!ref) return notFound();
   const [scans, counts] = await Promise.all([
-    orEmpty(() => categoryScans(supabase(), slugsFor(ref), sort), []),
+    orEmpty(() => categoryScans(supabase(), slugsFor(ref), "new"), []),
     orEmpty(() => categoryCounts(supabase()), new Map<string, number>()),
   ]);
   const name = ref.sub?.name ?? ref.aisle.name;
-  const here = `/c/${ref.sub?.slug ?? ref.aisle.slug}`;
+  const byScore = [...scans].sort((a, b) => b.score - a.score || b.createdAt.localeCompare(a.createdAt));
+  const grid = (list: Card[]) => (
+    <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+      {list.map((s) => (
+        <ScanCard key={s.id} scan={s} />
+      ))}
+    </div>
+  );
   const siblings = ref.aisle.subs.filter((s) => (counts.get(s.slug) ?? 0) > 0);
   const pill = (active: boolean) =>
     `flex min-h-10 items-center rounded-full border-[1.5px] px-3.5 text-[14px] font-medium ${
@@ -80,27 +83,8 @@ export default async function CategoryPage({ params, searchParams }: Props) {
         </div>
       )}
 
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="font-display text-2xl font-bold">
-          {scans.length} {scans.length === 1 ? "product" : "products"}
-        </h2>
-        <div className="flex items-center gap-2 text-sm">
-          <span className="text-[#56635B]">Sort:</span>
-          <Link href={here} className={pill(sort === "new")}>
-            Newest
-          </Link>
-          <Link href={`${here}?sort=score`} className={pill(sort === "score")}>
-            By our score
-          </Link>
-        </div>
-      </div>
-
       {scans.length > 0 ? (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {scans.map((s) => (
-            <ScanCard key={s.id} scan={s} />
-          ))}
-        </div>
+        <SortToggle count={scans.length} newest={grid(scans)} byScore={grid(byScore)} />
       ) : (
         <div className="space-y-2 rounded-[20px] border-[1.5px] border-dashed border-[#C99A00] bg-[#FFF8E1] p-8">
           <p className="font-display text-2xl font-bold">Nothing scanned here yet.</p>

@@ -133,11 +133,26 @@ test("Google tokens and YouTube metadata", () => {
   const many = Array.from({ length: 20 }, (_, i) => `tag${i}`);
   const big = youtubeMetadata({ title: "t", description: "d", hashtags: many }, "private");
   assert.equal(big.snippet.tags.length, 20);
-  assert.equal((big.snippet.description.match(/#/g) ?? []).length, 5);
-  assert.match(big.snippet.description, /#tag0 #tag1 #tag2 #tag3 #Shorts/);
+  assert.equal((big.snippet.description.match(/#/g) ?? []).length, 3);
+  assert.match(big.snippet.description, /#tag0 #tag1 #Shorts/);
+  assert.doesNotMatch(big.snippet.description, /#tag2/);
 });
 
 test("public link sits between the disclaimer and the data credit", () => {
   const out = withPublicLink("Nice.\n\nDo you eat this?\n\nNot medical advice.\n\nProduct data: Open Food Facts", "https://x.app/p/abc");
   assert.equal(out, "Nice.\n\nDo you eat this?\n\nNot medical advice.\n\nFull ingredient breakdown: https://x.app/p/abc\n\nProduct data: Open Food Facts");
+});
+
+test("Post now puts hashtags just above the disclaimer; comparisons post without #Shorts", async () => {
+  const { VIDEO_DISCLAIMER } = await import("./disclaimer.ts");
+  const desc = `Body\n\n${VIDEO_DISCLAIMER}\n\nFull ingredient breakdown: https://x.app/p/1`;
+  assert.equal(
+    buildCaption({ title: "T", description: desc, hashtags: ["a", "b"] }),
+    `T\n\nBody\n\n#a #b\n\n${VIDEO_DISCLAIMER}\n\nFull ingredient breakdown: https://x.app/p/1`,
+  );
+  const short = youtubeMetadata({ title: "t", description: desc, hashtags: ["a", "b"] }, "private");
+  assert.equal(short.snippet.description, `Body\n\n#a #b #Shorts\n\n${VIDEO_DISCLAIMER}\n\nFull ingredient breakdown: https://x.app/p/1`);
+  const regular = youtubeMetadata({ title: "t", description: desc, hashtags: ["a", "shorts", "b"] }, "private", false);
+  assert.doesNotMatch(regular.snippet.description, /#shorts/i);
+  assert.match(regular.snippet.description, /^Body\n\n#a #b\n\n/);
 });

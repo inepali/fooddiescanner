@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createCopy, mergeHashtags, type CopyResult } from "./copy.ts";
+import { TAG_LIMITS, createCopy, focusedHashtags, mergeHashtags, type CopyResult } from "./copy.ts";
 import { latestVideo } from "./queries.ts";
-import { offFactsLine, parseScript } from "./script.ts";
+import { closingQuestion, offFactsLine, parseScript } from "./script.ts";
 
 export class NotReadyError extends Error {}
 
@@ -28,13 +28,15 @@ export async function writeSocialCopy(db: SupabaseClient, scanId: string): Promi
     .order("position");
 
   let scriptTitle: string | null = null;
-  let nextTeaser: string | null = null;
+  let searchPhrase: string | null = null;
+  let question: string | null = null;
   const video = await latestVideo(db, scanId);
   if (video?.script) {
     try {
       const script = parseScript(video.script);
       scriptTitle = script.title;
-      nextTeaser = script.next?.teaser || null;
+      searchPhrase = script.searchPhrase ?? null;
+      question = closingQuestion(script);
     } catch {
       // unreadable script: copy is still fine without its title
     }
@@ -47,12 +49,15 @@ export async function writeSocialCopy(db: SupabaseClient, scanId: string): Promi
     productName: scan.product_name,
     overall: scan.overall_score,
     scriptTitle,
-    nextTeaser,
+    searchPhrase,
+    question,
+    // No "tomorrow's video" teaser in captions any more (dropped from the scripts too).
     offFacts: offFactsLine(scan.off_data),
     ingredients: (ings ?? []).map((i) => ({ name: i.raw_name as string, score: (i.score as number | null) ?? 50 })),
   });
-  result.tiktok.hashtags = mergeHashtags(result.tiktok.hashtags, curated);
-  result.instagram.hashtags = mergeHashtags(result.instagram.hashtags, curated);
+  // TikTok and Instagram: the product-specific tags first, your standing tags only fill the gaps, at most five, no broad tags.
+  result.tiktok.hashtags = focusedHashtags(mergeHashtags(result.tiktok.hashtags, curated, 10, 0)).slice(0, TAG_LIMITS.tiktok);
+  result.instagram.hashtags = focusedHashtags(mergeHashtags(result.instagram.hashtags, curated, 10, 0)).slice(0, TAG_LIMITS.instagram);
   result.youtube.hashtags = mergeHashtags(result.youtube.hashtags, curated, 20);
 
   await db.from("social_copy").delete().eq("scan_id", scanId);

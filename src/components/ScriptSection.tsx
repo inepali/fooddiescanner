@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Section, VideoScript } from "@/lib/script";
 import { DEFAULT_TONE, TONES, type Tone } from "@/lib/tones";
+import { MAX_SPOKEN_SECONDS, MAX_WORDS, MIN_WORDS, spokenSeconds } from "@/lib/video-length";
 
 const SECTION_CHIP: Record<string, { label: string; cls: string }> = {
   hook: { label: "Hook", cls: "bg-neutral-100 text-neutral-700" },
@@ -49,21 +50,37 @@ export default function ScriptSection({
   const [editing, setEditing] = useState(false);
   const [rows, setRows] = useState<Row[]>([]);
   const [title, setTitle] = useState("");
+  const [hookText, setHookText] = useState("");
+  const [searchPhrase, setSearchPhrase] = useState("");
   const [instruction, setInstruction] = useState("");
   const [working, setWorking] = useState<string | null>(null); // "save", "all" or a row key
   const [notice, setNotice] = useState<string | null>(null);
   const words = rows.reduce((n, r) => n + (r.voiceover.trim() ? r.voiceover.trim().split(/\s+/).length : 0), 0);
+  const savedWords = initial ? initial.scenes.reduce((n, s) => n + (s.voiceover.trim() ? s.voiceover.trim().split(/\s+/).length : 0), 0) : 0;
+  const lengthLine = (n: number) => {
+    const secs = spokenSeconds(n);
+    const tooLong = secs > MAX_SPOKEN_SECONDS;
+    return (
+      <p className={`text-xs ${tooLong ? "font-medium text-red-600" : n < MIN_WORDS ? "text-amber-700" : "text-neutral-500"}`}>
+        {n} words · about {secs}s spoken (aim for {MIN_WORDS}–{MAX_WORDS} words, 25–40 s){tooLong ? " · too long: cut a finding before making the voice" : ""}
+      </p>
+    );
+  };
 
   function startEdit() {
     if (!initial) return;
     setRows(toRows(initial));
     setTitle(initial.title);
+    setHookText(initial.onScreenHook ?? "");
+    setSearchPhrase(initial.searchPhrase ?? "");
     setNotice(null);
     setError(null);
     setEditing(true);
   }
   const payload = (list: Row[]) => ({
     title,
+    onScreenHook: hookText,
+    searchPhrase,
     scenes: list.filter((r) => r.voiceover.trim()).map((r) => ({ from: r.from, section: r.section, voiceover: r.voiceover })),
   });
   async function send<T>(url: string, method: string, body: unknown): Promise<T> {
@@ -214,9 +231,27 @@ export default function ScriptSection({
             aria-label="Title"
             className="w-full rounded-xl bg-white px-3 py-2 font-medium"
           />
-          <p className={`text-xs ${words > 175 ? "text-amber-700" : "text-neutral-500"}`}>
-            {words} words · about {Math.round(words / 2.5)}s spoken (aim for 125–175 words, about a minute)
-          </p>
+          <label className="block space-y-1 text-xs text-neutral-500">
+            <span>On-screen hook (first 3 seconds, 6 words max, no numbers: the score ring shows the score)</span>
+            <input
+              value={hookText}
+              onChange={(e) => setHookText(e.target.value)}
+              maxLength={48}
+              placeholder='e.g. "Costco butter: not just cream?"'
+              className="w-full rounded-xl bg-white px-3 py-2 text-sm text-neutral-900"
+            />
+          </label>
+          <label className="block space-y-1 text-xs text-neutral-500">
+            <span>Search phrase (what people type into TikTok search; reused in captions and the YouTube title)</span>
+            <input
+              value={searchPhrase}
+              onChange={(e) => setSearchPhrase(e.target.value)}
+              maxLength={60}
+              placeholder='e.g. "costco butter ingredients"'
+              className="w-full rounded-xl bg-white px-3 py-2 text-sm text-neutral-900"
+            />
+          </label>
+          {lengthLine(words)}
           <ol className="space-y-3">
             {rows.map((r, i) => (
               <li key={r.key} className="space-y-2 rounded-2xl bg-white p-3 text-sm">
@@ -284,6 +319,21 @@ export default function ScriptSection({
       {initial && !editing && (
         <div className="space-y-3">
           <p className="font-medium">{initial.title}</p>
+          {lengthLine(savedWords)}
+          {(initial.onScreenHook || initial.searchPhrase) && (
+            <div className="space-y-1 rounded-2xl bg-neutral-50 p-3 text-sm">
+              {initial.onScreenHook && (
+                <p>
+                  <span className="font-medium">On-screen hook:</span> {initial.onScreenHook}
+                </p>
+              )}
+              {initial.searchPhrase && (
+                <p>
+                  <span className="font-medium">Search phrase:</span> {initial.searchPhrase}
+                </p>
+              )}
+            </div>
+          )}
           <ol className="space-y-3">
             {initial.scenes.map((s, i) => (
               <li key={i} className="rounded-2xl bg-white p-3 text-sm">

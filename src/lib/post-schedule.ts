@@ -156,3 +156,25 @@ export function suggestSlots(
   });
 }
 
+
+// ---------- variety ----------
+
+/** Post at most one video per product category within this many days (milk, milk, milk… tires viewers). */
+export const CATEGORY_COOLDOWN_DAYS = 7;
+
+/**
+ * A warning when another video in the same category was posted or booked within the cooldown
+ * (either side of `now`), or null. `others` are those posts' times.
+ */
+export function categoryCooldownWarning(label: string | null, others: Date[], now: Date = new Date()): string | null {
+  if (!label) return null;
+  const window = CATEGORY_COOLDOWN_DAYS * 86_400_000;
+  const near = others.filter((d) => Math.abs(d.getTime() - now.getTime()) < window);
+  if (near.length === 0) return null;
+  return `${near.length === 1 ? "Another" : `${near.length} other`} ${label} video${near.length === 1 ? " is" : "s are"} posted or booked within ${CATEGORY_COOLDOWN_DAYS} days. Space out one category a week, or pick a different product first.`;
+}
+
+/** True when a local hour is in the dead zone (11 PM to 7 AM ET) where the audience is ~10% of peak. */
+export function isDeadHour(hour: number): boolean {
+  return hour >= 23 || hour < 7;
+}

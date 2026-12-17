@@ -150,6 +150,12 @@ export function buildAss(opts: {
   badges?: Partial<BadgeData>;
   /** Disclaimer card shown over the last few seconds. Defaults to the standard one; pass "" to leave it out. */
   disclaimer?: string;
+  /** "card": the boxed card mid-screen (default). "line": a small line under the captions, for the short disclaimer. */
+  disclaimerStyle?: "card" | "line";
+  /** Big text over the first seconds (the on-screen hook), under the score ring. */
+  hook?: string;
+  /** How long the hook text stays up. Default 3 s. */
+  hookSeconds?: number;
   width?: number;
   height?: number;
   /** Caption font size and distance from the bottom. Defaults suit 1080x1920. */
@@ -188,9 +194,20 @@ export function buildAss(opts: {
   }
   const disclaimer = (opts.disclaimer ?? VIDEO_DISCLAIMER).replace(/\\/g, "").replace(/[{}]/g, "").trim();
   if (disclaimer && opts.duration > 0) {
-    // Between the ring and the captions, on a dark box so it reads over any footage.
     const from = Math.max(0, opts.duration - DISCLAIMER_SECONDS);
-    lines.push(`Dialogue: 2,${assTime(from)},${end},Disclaimer,,0,0,0,,{\\an5\\pos(${Math.round(W / 2)},${Math.round(H * 0.46)})\\fad(300,0)}${disclaimer}`);
+    if (opts.disclaimerStyle === "line") {
+      // Small, just under the score ring (where the hook sat), clear of the captions and the badge column.
+      lines.push(`Dialogue: 2,${assTime(from)},${end},DisclaimerLine,,0,0,0,,{\\an8\\pos(${Math.round(W / 2)},${Math.round(H * 0.35)})\\fad(300,0)}${disclaimer}`);
+    } else {
+      // Between the ring and the captions, on a dark box so it reads over any footage.
+      lines.push(`Dialogue: 2,${assTime(from)},${end},Disclaimer,,0,0,0,,{\\an5\\pos(${Math.round(W / 2)},${Math.round(H * 0.46)})\\fad(300,0)}${disclaimer}`);
+    }
+  }
+  const hook = (opts.hook ?? "").replace(/\\/g, "").replace(/[{}]/g, "").trim();
+  if (hook && opts.duration > 0) {
+    // First frame: what this video is, in big type, under the score ring and above the spoken captions.
+    const until = Math.min(opts.duration, opts.hookSeconds ?? 3);
+    lines.push(`Dialogue: 3,${assTime(0)},${assTime(until)},Hook,,0,0,0,,{\\an8\\pos(${Math.round(W / 2)},${Math.round(H * 0.35)})\\fad(0,200)}${hook.toUpperCase()}`);
   }
   return `[Script Info]
 ScriptType: v4.00+
@@ -206,6 +223,8 @@ Style: RingLabel,${opts.fontName},38,&H00525252,&H00525252,&H00525252,&H00000000
 Style: BadgeTitle,${opts.fontName},24,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,1,0,1,2,0,5,0,0,0,1
 Style: BadgeLetter,${opts.fontName},40,&H00FFFFFF,&H00FFFFFF,&H00FFFFFF,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1
 Style: Spin,${opts.fontName},20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1
+Style: Hook,${opts.fontName},92,&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,3,14,0,8,130,130,0,1
+Style: DisclaimerLine,${opts.fontName},28,&H00FFFFFF,&H00FFFFFF,&H64000000,&H64000000,0,0,0,0,100,100,0,0,3,10,0,8,150,150,0,1
 Style: Disclaimer,${opts.fontName},32,&H00FFFFFF,&H00FFFFFF,&H40000000,&H40000000,0,0,0,0,100,100,0,0,3,18,0,5,110,110,0,1
 Style: RingScore,${opts.fontName},130,&H00171717,&H00171717,&H00171717,&H00000000,-1,0,0,0,100,100,0,0,1,0,0,5,0,0,0,1
 

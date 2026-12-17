@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
-import { SCHEDULE_PLATFORMS, suggestSlots, type SchedulePlatform, type Suggestion } from "@/lib/post-schedule";
+import { CATEGORY_COOLDOWN_DAYS, SCHEDULE_PLATFORMS, categoryCooldownWarning, suggestSlots, type SchedulePlatform, type Suggestion } from "@/lib/post-schedule";
+import { findCategory } from "@/lib/categories";
 
 // Bookings are times you scheduled in Metricool. The app never posts them; they only reserve the slot.
 export type Booking = {
@@ -36,4 +37,27 @@ export async function suggestionsFor(scanId: string): Promise<Record<SchedulePla
   const out = {} as Record<SchedulePlatform, Suggestion[]>;
   for (const p of SCHEDULE_PLATFORMS) out[p] = suggestSlots(p, new Date(), await takenTimes(p, scanId));
   return out;
+}
+
+/** Warns when another scan in the same category was posted or booked within the cooldown (see post-schedule.ts). */
+export async function categoryWarning(scanId: string): Promise<string | null> {
+  const db = supabase();
+  const { data: scan } = await db.from("scans").select("category").eq("id", scanId).maybeSingle();
+  const category = (scan?.category as string | null) ?? null;
+  if (!category) return null;
+  const { data: same } = await db.from("scans").select("id").eq("category", category).neq("id", scanId).limit(500);
+  const ids = (same ?? []).map((r) => r.id as string);
+  if (ids.length === 0) return null;
+  const since = new Date(Date.now() - CATEGORY_COOLDOWN_DAYS * 86_400_000).toISOString();
+  const [{ data: posted }, { data: booked }] = await Promise.all([
+    db.from("social_posts").select("scan_id, created_at").in("scan_id", ids).neq("status", "failed").gte("created_at", since),
+    db.from("scheduled_posts").select("scan_id, run_at").in("scan_id", ids).eq("status", "booked").gte("run_at", since),
+  ]);
+  // One time per other scan (its latest), so a video posted to three platforms counts once.
+  const latest = new Map<string, number>();
+  for (const r of posted ?? []) latest.set(r.scan_id as string, Math.max(latest.get(r.scan_id as string) ?? 0, new Date(r.created_at as string).getTime()));
+  for (const r of booked ?? []) latest.set(r.scan_id as string, Math.max(latest.get(r.scan_id as string) ?? 0, new Date(r.run_at as string).getTime()));
+  const ref = findCategory(category);
+  const label = (ref?.sub?.name ?? ref?.aisle.name ?? category).toLowerCase();
+  return categoryCooldownWarning(label, [...latest.values()].map((t) => new Date(t)));
 }
