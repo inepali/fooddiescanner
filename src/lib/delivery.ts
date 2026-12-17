@@ -19,6 +19,11 @@ export const DELIVERIES = {
     label: "Steady",
     settings: { stability: 0.8, similarity_boost: 0.75, style: 0, use_speaker_boost: true },
   },
+  // Faster and livelier, for 25-40 s short videos: about 10% quicker than normal speech.
+  punchy: {
+    label: "Punchy (faster, for short videos)",
+    settings: { stability: 0.35, similarity_boost: 0.8, style: 0.35, use_speaker_boost: true, speed: 1.1 },
+  },
 } as const;
 export type Delivery = keyof typeof DELIVERIES;
 export const DEFAULT_DELIVERY: Delivery = "original";

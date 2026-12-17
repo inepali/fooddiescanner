@@ -155,14 +155,14 @@ test("pickCandidates: best greens, worst reds, trivial water skipped", () => {
 test("prompt: groups and tone in, no numeric scores, ends on a question rule", () => {
   const p = buildPrompt({ productName: "Oat Bar", overall: 52, allergens: [], ingredients: ings, tone: "playful" });
   assert.match(p, /Upbeat, witty/);
-  assert.match(p, /THE TWO BEST[^]*Whole grain oats[^]*THE FIVE WORST[^]*Red 40/); // 2 good; 5 of the fair/poor ones
+  assert.match(p, /THE TWO BEST[^]*Whole grain oats[^]*THE THREE WORST[^]*Red 40/); // 2 good; 3 of the fair/poor ones
   assert.match(p, /COUNTS FOR THIS LABEL/);
   assert.match(p, /sits on the lower side/); // under 60: the lower-side summary, by the rubric
   assert.doesNotMatch(p, /SUMMARY FOR THIS PRODUCT: by the scoring rubric, this ingredient list is mostly on the good side/);
   assert.match(p, /STRAIGHT TALK, STILL FAIR/);
   assert.match(p, /PROS[^]*CONS[^]*HEALTH RISKS TO KNOW[^]*BOTTOM LINE/); // the straight-talk order
   assert.doesNotMatch(p, /saving the very worst for last|mystery with a reveal|what's hiding/);
-  assert.match(p, /Do you eat this\?/);
+  assert.match(p, /Would you still buy it\?/);
   assert.match(p, /never say or show any numeric score/i);
   assert.doesNotMatch(p, /\/100/);
   assert.doesNotMatch(p, /\b52\b/); // the overall number is never given to the model
@@ -178,19 +178,19 @@ test("prompt: empty group is shown as none", () => {
   assert.match(p, /Nothing on this label is flagged/);
   assert.doesNotMatch(p, /sits on the lower side/);
   const c = pickCandidates(ings);
-  assert.deepEqual([c.best.length, c.worst.length], [2, 5]); // water skipped; best only good, worst only fair/poor
+  assert.deepEqual([c.best.length, c.worst.length], [2, 3]); // water skipped; best only good, worst only fair/poor
   assert.equal(c.worst[0].group, "poor");
   assert.ok(c.best[0].name !== c.worst[0].name);
 });
 
-test("pickCandidates: best only good, worst only fair/poor, five each at most, never overlap", () => {
+test("pickCandidates: best only good, worst only fair/poor, three each at most, never overlap", () => {
   const mk = (scores: number[]) => scores.map((score, i) => ({ name: `I${i}`, score, reason: null }));
   const allGood = pickCandidates(mk([90, 85, 80]));
   assert.deepEqual([allGood.best.length, allGood.worst.length], [3, 0]); // nothing to worry about
   const allBad = pickCandidates(mk([30, 20, 50]));
   assert.deepEqual([allBad.best.length, allBad.worst.length], [0, 3]);
   const mixed = pickCandidates(mk([95, 90, 85, 80, 75, 70, 65, 50, 45, 30, 20, 10]));
-  assert.deepEqual([mixed.best.length, mixed.worst.length], [5, 5]);
+  assert.deepEqual([mixed.best.length, mixed.worst.length], [3, 3]);
   assert.equal(mixed.worst[0].name, "I11");
   for (const c of [allGood, allBad, mixed]) {
     const names = [...c.best, ...c.worst].map((x) => x.name);
@@ -198,11 +198,11 @@ test("pickCandidates: best only good, worst only fair/poor, five each at most, n
   }
   const p = buildPrompt({ productName: null, overall: 85, allergens: [], ingredients: mk([90, 85, 80, 55]) });
   assert.match(p, /the three best ingredients and the worst ingredient/);
-  assert.match(p, /NOT five and five/);
+  assert.match(p, /NOT three and three/);
   const clean = buildPrompt({ productName: null, overall: 90, allergens: [], ingredients: mk([90, 85]) });
   assert.match(clean, /never say \"worst\"/);
   const full = buildPrompt({ productName: null, overall: 50, allergens: [], ingredients: mk([95, 90, 85, 80, 75, 50, 45, 30, 20, 10]) });
-  assert.match(full, /THE FIVE BEST[^]*THE FIVE WORST/);
+  assert.match(full, /THE THREE BEST[^]*THE THREE WORST/);
   assert.doesNotMatch(full, /COUNTS FOR THIS LABEL/);
 });
 
@@ -237,12 +237,12 @@ test("fixCounts corrects old scripts: real counts, and no worry talk when nothin
   assert.equal(custom.scenes[0].voiceover, "My five worst picks."); // your own lines are left alone
 });
 
-test("ensureHook ends on a question plus a comment, like and follow line", () => {
+test("ensureHook ends on a question plus a short follow line", () => {
   const one = (voiceover: string) => ({ title: "T", scenes: [{ seconds: 5, visual: "v", voiceover }] });
   const end = (v: string) => ensureHook(one(v)).scenes[0].voiceover;
   const closer = end("Do you eat this?").replace("Do you eat this? ", "");
   assert.ok(CLOSERS.includes(closer));
-  assert.equal(end("Skip the sugary stuff."), `Skip the sugary stuff. Do you eat this? ${closer}`);
+  assert.equal(end("Skip the sugary stuff."), `Skip the sugary stuff. Would you still buy it? ${closer}`);
   assert.equal(end("Would you still eat this?"), `Would you still eat this? ${closer}`);
   assert.equal(end('Be honest, "do you eat this?"'), `Be honest, "do you eat this?" ${closer}`);
   assert.equal(end("Would you eat this? Comment your answer."), `Would you eat this? ${closer}`); // old ending upgraded, not doubled
@@ -289,10 +289,10 @@ test("parseDelivery falls back to As cloned", () => {
   assert.equal(parseDelivery(null), "original");
 });
 
-test("script prompt asks for signposts at 15s and 35s, a generic follow line, and no next-scan pick", () => {
+test("script prompt asks for signposts at 10s and 20s, a short follow line, and no next-scan pick", () => {
   const p = buildPrompt({ productName: "Oat Bar", overall: 52, allergens: ["milk"], ingredients: [{ name: "Oats", score: 95, reason: null }, { name: "Sugar", score: 20, reason: null }] });
-  assert.match(p, /Near 0:15/);
-  assert.match(p, /Near 0:35/);
+  assert.match(p, /Near 0:10/);
+  assert.match(p, /Near 0:20/);
   assert.match(p, /follow \(or subscribe\) for the next scan/);
   assert.match(p, /Never name or hint at the next product/);
   assert.match(p, /allergens on the label \(milk\)/); // allergens are called out in the health risks
@@ -300,10 +300,10 @@ test("script prompt asks for signposts at 15s and 35s, a generic follow line, an
   assert.doesNotMatch(p, /Is it any better\?/);
 });
 
-test("script prompt sets a hard 1-minute word budget", () => {
+test("script prompt sets a hard 25-40 second word budget", () => {
   const p = buildPrompt({ productName: "Oat Bar", overall: 52, allergens: [], ingredients: [{ name: "Oats", score: 95, reason: null }] });
   assert.match(p, new RegExp(`between ${MIN_WORDS} and ${MAX_WORDS} words`));
-  assert.match(p, /55-62/);
+  assert.match(p, /"seconds" must add up to 25-40/);
   assert.equal(wordCount({ title: "t", scenes: [{ seconds: 5, visual: "v", voiceover: "one two three" }, { seconds: 5, visual: "v", voiceover: "four five" }] }), 5);
 });
 

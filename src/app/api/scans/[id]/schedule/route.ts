@@ -2,7 +2,7 @@ import { supabase } from "@/lib/supabase";
 import { HttpError, handler, json, paramId } from "@/lib/http";
 import { requireGuard } from "@/lib/social-accounts";
 import { isSchedulePlatform } from "@/lib/post-schedule";
-import { suggestionsFor, type Booking } from "@/lib/schedule";
+import { categoryWarning, suggestionsFor, type Booking } from "@/lib/schedule";
 
 export const runtime = "nodejs";
 
@@ -11,12 +11,13 @@ const COLUMNS = "id, scan_id, platform, run_at, status";
 // Best upcoming TikTok and YouTube times for this video, and the times you booked in Metricool.
 export const GET = handler(async (_req, ctx) => {
   const id = await paramId(ctx);
-  const [suggestions, { data, error }] = await Promise.all([
+  const [suggestions, { data, error }, warning] = await Promise.all([
     suggestionsFor(id),
     supabase().from("scheduled_posts").select(COLUMNS).eq("scan_id", id).eq("status", "booked"),
+    categoryWarning(id).catch(() => null), // a nicety: never block the times over it
   ]);
   if (error) throw new Error(error.message);
-  return json({ suggestions, bookings: (data ?? []) as Booking[] });
+  return json({ suggestions, bookings: (data ?? []) as Booking[], categoryWarning: warning });
 });
 
 // "I scheduled it in Metricool": reserve that time so the next video's suggestion moves on. Nothing is posted.

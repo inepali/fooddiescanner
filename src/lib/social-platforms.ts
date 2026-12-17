@@ -405,8 +405,10 @@ export async function instagramAdvance(token: string, igId: string, containerId:
 
 // ---------- YouTube publishing ----------
 
-/** Hashtags shown in the description. YouTube ignores ALL of them if there are more than 15, and shows the first 3 above the title. */
-export const YOUTUBE_DESCRIPTION_TAGS = 5;
+/** Hashtags shown in the description (the rest are hidden tags). YouTube ignores ALL of them past 15, and Shorts do best with 1-3. */
+export const YOUTUBE_DESCRIPTION_TAGS = 3;
+/** Regular (landscape) videos, such as comparisons, keep a few more. */
+export const YOUTUBE_REGULAR_DESCRIPTION_TAGS = 5;
 
 /**
  * YouTube title (max 100), description (max 5000) and hidden tags (max 500 characters in total).
@@ -422,7 +424,7 @@ export function youtubeMetadata(
   const tags = c.hashtags
     .map((h) => `#${h.replace(/^#/, "")}`)
     .filter((t) => t.length > 1 && (shorts || t.toLowerCase() !== "#shorts"))
-    .slice(0, shorts ? YOUTUBE_DESCRIPTION_TAGS - 1 : YOUTUBE_DESCRIPTION_TAGS);
+    .slice(0, shorts ? YOUTUBE_DESCRIPTION_TAGS - 1 : YOUTUBE_REGULAR_DESCRIPTION_TAGS);
   if (shorts && !tags.some((t) => t.toLowerCase() === "#shorts")) tags.push("#Shorts");
   // Hashtags go on their own line just above the disclaimer (at the end if there is none).
   const description = withHashtagsBeforeDisclaimer(c.description, tags.join(" ")).slice(0, 5000);

@@ -323,7 +323,7 @@ test("reveal: ring shows ? first, badges follow the narration", () => {
   assert.equal(revealSeconds("15", 60), 15);
   assert.equal(revealSeconds("end", 60), 50);
   assert.equal(revealSeconds("25", 20), 16); // short video: still leaves 4 s on screen
-  assert.equal(parseReveal("nonsense"), "15");
+  assert.equal(parseReveal("nonsense"), "start");
 
   const w = (text: string, start: number) => ({ text, start, end: start + 0.3 });
   const words = [w("It", 1), w("is", 1.3), w("NOVA", 3), w("group", 3.4), w("4.", 3.8), w("Nutri-Score", 8), w("D.", 8.5), w("Green", 20), w("score", 20.3), w("B.", 20.6), w("green", 30), w("beans", 30.3)];

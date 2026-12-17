@@ -144,11 +144,20 @@ The phone UI follows iOS conventions: system font, grey grouped background, whit
 
 ## Score reveal
 
-Rating badges stack top to bottom at the bottom-left. The score ring is on screen from the first frame showing a "?" and the real number and arc appear at the time you pick (right away, 10 s, 15 s default, 25 s, or the last 10 s). Each rating badge (NOVA, Nutri-Score, Green-Score) pops in the moment the narrator says its name; one never spoken appears with the score. The script prompt asks the AI to name each one once. Videos made earlier must be generated again.
+Rating badges stack top to bottom at the bottom-left. The score ring is on screen from the first frame; the real number and arc appear at the time you pick (right away, the default since Dec 2026 because the score is part of the hook; or 10 s, 15 s, 25 s, or the last 10 s, with a "?" until then). Each rating badge (NOVA, Nutri-Score, Green-Score) pops in the moment the narrator says its name; one never spoken appears with the score. The script prompt asks the AI to name each one once. Videos made earlier must be generated again.
 
-## Script plan: five best, then five worst
+## Short videos (25–40 s, Dec 2026)
 
-The AI script names the five best ingredients first, asks viewers to stay, then counts down the five worst with the very worst last. Under 60 overall it ends with a plain "may not be a healthy choice / may be harmful for regular consumption" verdict. At 60 or over it says the product is mostly good and gives extra detail on any worse ingredients. Word budget is now 125–175.
+Views were stalling at ~150 per video, so single-product videos are now short and hook-first (spec: "Fooddie Scanner TikTok growth spec" in the Claude project).
+
+- **Script:** 60–100 words (aim 80), up to three best and three worst ingredients, signposts near 0:10 and 0:20. The first sentence names the brand and product and leads with the most surprising true fact; "Every ingredient explained" and "Is this healthy?" openers are refused. It ends on one question plus a short follow line (no "like" ask, no website, no "tomorrow"). The score is still never spoken: the ring shows it.
+- **New script fields:** `onScreenHook` (big text over the first 3 s, 6 words max, no numbers) and `searchPhrase` (what people type into TikTok search). Both can be edited in "Edit lines". The editor shows words and estimated seconds and turns red past 40 s.
+- **Render:** hook text under the score ring for 3 s; a one-line disclaimer under the ring for the last 5 s (the full text is in the YouTube description and the TikTok/Instagram pinned comment); voice normalized to -14 LUFS; uploaded footage stops 1.5 s after the narration. Renders refuse a voiceover over 45 s (`MAX_VIDEO_SECONDS`).
+- **Music bed (optional):** drop licensed tracks in `assets/music` (see its README) and they play quietly under the voice, ducked while it speaks.
+- **Voice:** new "Punchy" delivery (about 10% faster, livelier). "As cloned" is still the default.
+- **Captions:** TikTok's first line is the search phrase plus the score ("Costco Kirkland butter ingredients: 38/100"); the video's closing question becomes the comment prompt; 4–5 hashtags from store / brand / niche / category, never broad ones like #food or #fyp. TikTok and Instagram captions carry a short disclaimer, and the Social tab has a **Copy pinned comment** button with the full one. YouTube Shorts titles are "<Product> Ingredients: <score>/100" and only 2 hashtags (+ #Shorts) go in the description; all tags are still sent as hidden YouTube tags.
+- **Posting:** the Best time card warns when another video in the same category was posted or booked within 7 days, and has an "After you post" checklist.
+- **Variant log:** each render saves what it was made with (hook style, words, seconds, reveal, music...) in `videos.variant`, for comparing results later. Needs migration `0027_growth_defaults.sql` (also moves the score reveal default to "right away").
 
 ## Auto-advance steps
 

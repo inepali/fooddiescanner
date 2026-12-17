@@ -1,5 +1,5 @@
 import { generateText } from "./llm.ts";
-import { SECTIONS, MAX_WORDS, type VideoScene, type VideoScript } from "./script.ts";
+import { SECTIONS, MAX_WORDS, cleanOnScreenHook, cleanSearchPhrase, type VideoScene, type VideoScript } from "./script.ts";
 
 // Hand edits to a saved script: change, add or remove voiceover lines without rewriting the
 // whole script, and optionally let the model polish one line or the whole thing.
@@ -46,7 +46,17 @@ export function applyEdits(previous: VideoScript, input: unknown): VideoScript {
   }
   if (scenes.length === 0) throw new Error("The script needs at least one line.");
   const title = clean(o.title, MAX_TITLE) || previous.title;
-  return { title, scenes, ...(previous.next ? { next: previous.next } : {}) };
+  // The first-frame text and search phrase can be edited too; when not sent, the saved ones carry over.
+  const onScreenHook = "onScreenHook" in o ? cleanOnScreenHook(o.onScreenHook) : (previous.onScreenHook ?? "");
+  const searchPhrase = "searchPhrase" in o ? cleanSearchPhrase(o.searchPhrase) : (previous.searchPhrase ?? "");
+  return {
+    title,
+    scenes,
+    ...(previous.next ? { next: previous.next } : {}),
+    ...(previous.hook ? { hook: previous.hook } : {}),
+    ...(onScreenHook ? { onScreenHook } : {}),
+    ...(searchPhrase ? { searchPhrase } : {}),
+  };
 }
 
 export type RefineInput = {
