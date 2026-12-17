@@ -59,7 +59,7 @@ export function pickHookStyle(recent: string[] = [], rand: () => number = Math.r
 }
 
 /** The tired openers every script used to start with. */
-const BANNED_OPENING = /^\W*(?:(?:so|okay|ok|hey|guys)[,!.\s]+)*(?:healthy\b|looks healthy|is (?:this|it|that)\b[^.?!]{0,40}\bhealthy\b|is [^.?!]{0,40}\bactually healthy\b|but is it healthy)/i;
+const BANNED_OPENING = /^\W*(?:(?:so|okay|ok|hey|guys)[,!.\s]+)*(?:healthy\b|every ingredient explained|[^.?!]{0,60}\bevery ingredient explained|looks healthy|is (?:this|it|that)\b[^.?!]{0,40}\bhealthy\b|is [^.?!]{0,40}\bactually healthy\b|but is it healthy)/i;
 
 export function hasBannedOpening(firstLine: string): boolean {
   return BANNED_OPENING.test(firstLine.trim());

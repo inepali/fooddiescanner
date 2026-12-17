@@ -4,7 +4,10 @@ import { join } from "node:path";
 import { supabase } from "./supabase";
 import { getMedia, putMedia } from "./storage";
 import { latestVideo } from "./queries";
-import { parseScript } from "./script";
+import { parseScript, wordCount } from "./script";
+import { VIDEO_DISCLAIMER_SHORT } from "./disclaimer";
+import { maxVideoSeconds } from "./video-length";
+import { FOOTAGE_OVERRUN_SECONDS, hookText, pickMusic } from "./render-options";
 import { buildAss } from "./captions";
 import { assignSources, planFootage, planSegments, type PhotoRef } from "./timeline";
 import { RING_CENTER, RING_SIZE, buildFfmpegArgs, probeDuration, runFfmpeg, type RenderProgress, type RenderSegment } from "./render";
@@ -46,7 +49,7 @@ export async function runRender(scanId: string, jobId: string, reveal: RevealCho
     if (!video.audio_path) throw new Error("Generate the voiceover first.");
     const script = parseScript(video.script);
 
-    const { data: scan } = await db.from("scans").select("overall_score, off_data").eq("id", scanId).maybeSingle();
+    const { data: scan } = await db.from("scans").select("overall_score, off_data, product_name").eq("id", scanId).maybeSingle();
 
     const { data: mediaData } = await db
       .from("scan_media")
@@ -93,6 +96,13 @@ export async function runRender(scanId: string, jobId: string, reveal: RevealCho
     const words = video.words ?? [];
     const total = video.duration_s ?? words[words.length - 1]?.end ?? 0;
     if (!(total > 0)) throw new Error("The voiceover has no length. Regenerate the voice.");
+    const limit = maxVideoSeconds();
+    if (total > limit + 0.5) {
+      throw new Error(
+        `The voiceover is ${Math.round(total)} s; short videos are capped at ${limit} s so people watch to the end. ` +
+          "Rewrite or shorten the script (aim for 60-100 words), make a new voice take, then render again.",
+      );
+    }
 
     let segments: RenderSegment[];
     let outTotal = total;
@@ -103,7 +113,7 @@ export async function runRender(scanId: string, jobId: string, reveal: RevealCho
         if (d === null) throw new Error(`Couldn't read the length of uploaded video ${k + 1}. Try re-exporting it as MP4.`);
         lengths.push(d);
       }
-      const plan = planFootage(lengths, total);
+      const plan = planFootage(lengths, total, { maxOverrun: FOOTAGE_OVERRUN_SECONDS });
       outTotal = plan.total;
       segments = plan.parts.map((p) => ({ kind: "video" as const, file: uploadFiles[p.index], duration: p.duration, speed: p.speed, fit: "blur" as const }));
     } else {
@@ -135,6 +145,10 @@ export async function runRender(scanId: string, jobId: string, reveal: RevealCho
         ringColor: scan?.overall_score != null ? BAND_HEX[bandFor(scan.overall_score)] : undefined,
         badges: cards.length ? badgeData : undefined,
         badgeAt,
+        // Short videos: a one-line disclaimer (the full text is in the caption or pinned comment), and the hook up front.
+        disclaimer: VIDEO_DISCLAIMER_SHORT,
+        disclaimerStyle: "line",
+        hook: hookText(script.onScreenHook, scan?.product_name as string | null | undefined),
       }),
     );
     let ringFile: string | undefined;
@@ -152,6 +166,8 @@ export async function runRender(scanId: string, jobId: string, reveal: RevealCho
       await writeFile(file, badgeCardPng(c));
       badgeFiles.push({ file, x: c.x, y: c.y, at: badgeAt[i] });
     }
+
+    const musicFile = await pickMusic(scanId);
 
     // Encode (10-90%): ffmpeg reports how many seconds of video it has written.
     await report("Rendering video", 10, true);
@@ -172,6 +188,8 @@ export async function runRender(scanId: string, jobId: string, reveal: RevealCho
         revealAt,
         total: outTotal,
         preset: process.env.RENDER_PRESET || "veryfast",
+        loudness: true,
+        musicFile: musicFile ?? undefined,
       }),
       undefined,
       (seconds) => {
@@ -192,6 +210,19 @@ export async function runRender(scanId: string, jobId: string, reveal: RevealCho
     await putMedia("videos", key, await readFile(outFile), "video/mp4");
     const saved = await db.from("videos").update({ video_path: key }).eq("id", video.id);
     if (saved.error) throw new Error(`Saving the video failed: ${saved.error.message}`);
+    // What this video was made with, to compare results per variant later (needs migration 0027; skipped quietly without it).
+    const variant = {
+      hook: script.hook ?? null,
+      onScreenHook: script.onScreenHook ?? null,
+      searchPhrase: script.searchPhrase ?? null,
+      words: wordCount(script),
+      seconds: Math.round(outTotal),
+      reveal,
+      music: musicFile ? musicFile.split(/[\\/]/).pop() : null,
+      footage: footageMode ? "own" : "photos",
+      renderedAt: new Date().toISOString(),
+    };
+    await db.from("videos").update({ variant }).eq("id", video.id).then(() => {}, () => {});
 
     await db
       .from("jobs")

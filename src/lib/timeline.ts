@@ -103,13 +103,28 @@ export const MIN_SPEED = 0.5;
  * - Still short at half speed: the sequence repeats from the first video until
  *   the narration is covered; only the very last repeat is cut at the end.
  */
-export function planFootage(durations: number[], audioSeconds: number): FootagePlan {
+export function planFootage(durations: number[], audioSeconds: number, opts: { maxOverrun?: number } = {}): FootagePlan {
   const clean = durations.map((d) => (Number.isFinite(d) && d > 0.1 ? d : 0.1));
   const total = clean.reduce((a, b) => a + b, 0);
   if (clean.length === 0 || !(audioSeconds > 0)) return { parts: [], total: 0, mode: "as-is" };
 
   if (total >= audioSeconds) {
-    return { parts: clean.map((d, index) => ({ index, speed: 1, duration: d })), total, mode: "as-is" };
+    // `maxOverrun`: stop the footage this many seconds after the narration, so a short video stays short.
+    const cap = opts.maxOverrun !== undefined ? audioSeconds + Math.max(0, opts.maxOverrun) : Infinity;
+    if (total <= cap) return { parts: clean.map((d, index) => ({ index, speed: 1, duration: d })), total, mode: "as-is" };
+    const parts: FootagePart[] = [];
+    let filled = 0;
+    for (const [index, d] of clean.entries()) {
+      if (filled >= cap - 1e-6) break;
+      const duration = Math.min(d, cap - filled);
+      if (duration < 0.5 && parts.length > 0) {
+        parts[parts.length - 1].duration += duration; // too short to show: let the previous clip run on
+      } else {
+        parts.push({ index, speed: 1, duration });
+      }
+      filled += duration;
+    }
+    return { parts, total: cap, mode: "as-is" };
   }
 
   const stretch = audioSeconds / total; // how many times longer it must become

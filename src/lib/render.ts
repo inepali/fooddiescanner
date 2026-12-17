@@ -72,7 +72,17 @@ export type RenderOptions = {
   revealAt?: number;
   total: number;
   preset?: string;
+  /** Normalize the voice to about -14 LUFS (TikTok/Reels loudness) so it isn't quieter than the next video. */
+  loudness?: boolean;
+  /** Background music, looped under the voice and ducked while it speaks. */
+  musicFile?: string;
+  /** Music level in dB before ducking. Default -22. */
+  musicDb?: number;
 };
+
+/** Target loudness for short-form video, in LUFS. */
+export const TARGET_LUFS = -14;
+export const DEFAULT_MUSIC_DB = -22;
 
 /** Escapes a path for use inside an ffmpeg filter argument. */
 function filterPath(p: string): string {
@@ -135,6 +145,8 @@ export function buildFfmpegArgs(o: RenderOptions): string[] {
     args.push("-i", b.file);
     return next++;
   });
+  const musicIdx = o.musicFile ? next++ : -1;
+  if (musicIdx >= 0) args.push("-stream_loop", "-1", "-i", o.musicFile!);
   const concatIn = o.segments.map((_, i) => `[v${i}]`).join("");
   filters.push(`${concatIn}concat=n=${n}:v=1:a=0[vc]`);
   const at = (t: number) => `enable=gte(t\\,${t.toFixed(2)})`;
@@ -157,11 +169,36 @@ export function buildFfmpegArgs(o: RenderOptions): string[] {
   });
   filters.push(`[${last}]ass='${filterPath(o.assFile)}':fontsdir='${filterPath(o.fontsDir)}'[vout]`);
 
+  const pad = Boolean(o.audioSeconds && o.total > o.audioSeconds + 0.05);
+  const mixAudio = Boolean(o.loudness || musicIdx >= 0);
+  if (mixAudio) {
+    // Voice: louder to the platform norm, padded to the video length. Music: looped, quiet, and pushed
+    // down further (sidechain) whenever the voice speaks, so words stay clear.
+    // loudnorm works at 192 kHz internally, so resample back; the same format on both inputs keeps amix simple.
+    const voiceChain = [
+      o.loudness ? `loudnorm=I=${TARGET_LUFS}:TP=-1.5:LRA=11` : "anull",
+      "aresample=44100",
+      musicIdx >= 0 ? "aformat=sample_rates=44100:channel_layouts=stereo" : "",
+      pad ? `apad=whole_dur=${o.total.toFixed(3)}` : "",
+    ]
+      .filter(Boolean)
+      .join(",");
+    if (musicIdx >= 0) {
+      const db = (o.musicDb ?? DEFAULT_MUSIC_DB).toFixed(1);
+      filters.push(`[${n}:a]${voiceChain},asplit=2[voice][key]`);
+      filters.push(`[${musicIdx}:a]aformat=sample_rates=44100:channel_layouts=stereo,volume=${db}dB,atrim=duration=${o.total.toFixed(3)}[bed]`);
+      filters.push(`[bed][key]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=400[duck]`);
+      filters.push(`[voice][duck]amix=inputs=2:duration=first:normalize=0[aout]`);
+    } else {
+      filters.push(`[${n}:a]${voiceChain}[aout]`);
+    }
+  }
+
   args.push(
     "-filter_complex", filters.join(";"),
     "-map", "[vout]",
-    "-map", `${n}:a`,
-    ...(o.audioSeconds && o.total > o.audioSeconds + 0.05 ? ["-af", `apad=whole_dur=${o.total.toFixed(3)}`] : []),
+    "-map", mixAudio ? "[aout]" : `${n}:a`,
+    ...(!mixAudio && pad ? ["-af", `apad=whole_dur=${o.total.toFixed(3)}`] : []),
     "-c:v", "libx264",
     "-preset", o.preset ?? "veryfast",
     "-crf", "22",

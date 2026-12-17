@@ -6,7 +6,7 @@ import PostScheduler from "./PostScheduler";
 import { useRouter } from "next/navigation";
 import { DEFAULT_DELIVERY, DELIVERIES, type Delivery } from "@/lib/delivery";
 import { withPublicLink } from "@/lib/public-link";
-import { withDisclaimer, withHashtagsBeforeDisclaimer } from "@/lib/disclaimer";
+import { pinnedComment, withHashtagsBeforeDisclaimer, withPlatformDisclaimer } from "@/lib/disclaimer";
 import { SITE_URL } from "@/lib/site";
 import { REVEAL_CHOICES, type RevealChoice } from "@/lib/reveal";
 import { POSITIONS, type CustomLine, type LinePosition } from "@/lib/custom-lines";
@@ -1041,8 +1041,8 @@ export default function ScanWorkspace(props: StudioProps) {
                       // YouTube ignores every hashtag when a description has more than 15, so only the first few go in the text.
                       // Hashtags go on their own line just above the disclaimer.
                       `${d.title}\n\n${withHashtagsBeforeDisclaimer(
-                        withPublicLink(withDisclaimer(d.description), publicUrl),
-                        c.platform === "youtube" ? d.tags.split(/\s+/).filter(Boolean).slice(0, 4).join(" ") : d.tags,
+                        withPublicLink(withPlatformDisclaimer(d.description, c.platform), publicUrl),
+                        c.platform === "youtube" ? d.tags.split(/\s+/).filter(Boolean).slice(0, 3).join(" ") : d.tags,
                       )}`,
                     )
                   }
@@ -1082,11 +1082,28 @@ export default function ScanWorkspace(props: StudioProps) {
                   className="w-full rounded-xl bg-neutral-100 px-2 py-1.5"
                 />
               </label>
+              {c.platform !== "youtube" && (
+                <div className="space-y-1 rounded-xl bg-amber-50 p-2 text-xs text-neutral-700">
+                  <p>
+                    <span className="font-medium">Pinned comment.</span> {c.platform === "tiktok" ? "TikTok" : "Instagram"} captions carry a short disclaimer; post this full one as the first
+                    comment and pin it.
+                  </p>
+                  <p className="whitespace-pre-line text-neutral-500">{pinnedComment()}</p>
+                  <button
+                    type="button"
+                    className="rounded-xl bg-white px-3 py-1 text-xs font-medium text-neutral-900"
+                    onClick={() => copyText(`pin-${c.platform}`, pinnedComment())}
+                    aria-live="polite"
+                  >
+                    {copied === `pin-${c.platform}` ? "Copied ✓" : "Copy pinned comment"}
+                  </button>
+                </div>
+              )}
               {c.platform === "youtube" && (
                 <div className="space-y-1 text-xs text-neutral-500">
                   <p>
-                    {tagCount} tags. When you post from here, all of them are sent as hidden YouTube tags and only the first 4 (plus #Shorts) appear in the description, because YouTube ignores
-                    hashtags if a description has more than 15.
+                    {tagCount} tags. When you post from here, all of them are sent as hidden YouTube tags and only the first 2 (plus #Shorts) appear in the description: Shorts do best
+                    with 1-3 hashtags, and YouTube ignores them all past 15.
                   </p>
                   <button
                     type="button"

@@ -9,7 +9,15 @@ import { useCallback, useEffect, useState } from "react";
 type Platform = "tiktok" | "youtube";
 type Suggestion = { at: string; label: string; score: number; strength: number; recommended: boolean };
 type Booking = { id: string; platform: Platform; run_at: string; status: "booked" | "canceled" };
-type Data = { suggestions: Record<Platform, Suggestion[]>; bookings: Booking[] };
+type Data = { suggestions: Record<Platform, Suggestion[]>; bookings: Booking[]; categoryWarning?: string | null };
+
+/** What to do right after a video goes out (TikTok's first hour decides how far it travels). */
+const CHECKLIST = [
+  "Post the pinned comment (full disclaimer, Social tab) and pin it",
+  "Optional: in the TikTok or Instagram app, add a trending sound at 1–5% volume before publishing",
+  "Reply to every comment in the first 60 minutes",
+  "Don't delete or repost a slow video; make the next one instead",
+];
 
 const LABEL: Record<Platform, string> = { tiktok: "TikTok", youtube: "YouTube" };
 
@@ -41,6 +49,7 @@ export default function PostScheduler({
   const [pick, setPick] = useState<Record<Platform, string | null>>({ tiktok: null, youtube: null });
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [done, setDone] = useState<boolean[]>(() => CHECKLIST.map(() => false));
 
   const load = useCallback(async () => {
     try {
@@ -102,8 +111,12 @@ export default function PostScheduler({
     <section className="space-y-3 rounded-2xl bg-white p-4">
       <div>
         <h3 className="font-medium">Best time to post</h3>
-        <p className="text-xs text-neutral-500">From your Metricool audience data (Eastern time). Wed and Thu are strongest; weekends are about half.</p>
+        <p className="text-xs text-neutral-500">
+          From your Metricool audience data (Eastern time). Wed and Thu are strongest; weekends are about half. Never post between 11 PM and 7 AM: the
+          audience is about a tenth of the 10 AM peak.
+        </p>
       </div>
+      {data?.categoryWarning && <p className="rounded-xl bg-amber-50 p-2 text-xs text-amber-800">{data.categoryWarning}</p>}
 
       {!videoReady && <p className="text-sm text-neutral-500">Render the final video and the next best times show up here.</p>}
       {videoReady && !data && !msg && <p className="text-sm text-neutral-500">Finding the next best times…</p>}
@@ -166,6 +179,27 @@ export default function PostScheduler({
         })}
 
       {msg && <p className={`text-xs ${msg.bad ? "text-red-700" : "text-green-700"}`}>{msg.text}</p>}
+
+      {videoReady && (
+        <div className="space-y-2 rounded-xl bg-neutral-50 p-3 text-sm">
+          <strong>After you post</strong>
+          <ul className="space-y-1.5">
+            {CHECKLIST.map((item, i) => (
+              <li key={item}>
+                <label className="flex items-start gap-2 text-xs text-neutral-700">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5"
+                    checked={done[i]}
+                    onChange={(e) => setDone((d) => d.map((v, k) => (k === i ? e.target.checked : v)))}
+                  />
+                  <span>{item}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }
