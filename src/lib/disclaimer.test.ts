@@ -33,3 +33,15 @@ test("video subtitles show the disclaimer over the last seconds", () => {
   assert.ok(ass.includes("Brand names and trademarks belong to their owners"));
   assert.doesNotMatch(buildAss({ words: [], duration: 40, fontName: "X", disclaimer: "" }), /,Disclaimer,/);
 });
+
+test("withHashtagsBeforeDisclaimer puts the tags just above the disclaimer", async () => {
+  const { withHashtagsBeforeDisclaimer } = await import("./disclaimer.ts");
+  const desc = withPublicLink(withDisclaimer("Body\n\nDo you eat this?\n\nProduct data: Open Food Facts"), "https://x.app/p/1");
+  assert.equal(
+    withHashtagsBeforeDisclaimer(desc, "#food #oreo"),
+    `Body\n\nDo you eat this?\n\n#food #oreo\n\n${VIDEO_DISCLAIMER}\n\nFull ingredient breakdown: https://x.app/p/1\n\nProduct data: Open Food Facts`,
+  );
+  assert.equal(withHashtagsBeforeDisclaimer("Intro.\n\nNot medical advice.", "#a"), "Intro.\n\n#a\n\nNot medical advice.");
+  assert.equal(withHashtagsBeforeDisclaimer("No note.", "#a"), "No note.\n\n#a");
+  assert.equal(withHashtagsBeforeDisclaimer("Body", "  "), "Body");
+});

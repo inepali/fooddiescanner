@@ -44,3 +44,21 @@ export function disclaimerEnd(text: string): number {
   const note = /not medical advice\.?/i.exec(text);
   return note ? note.index + note[0].length : -1;
 }
+
+/**
+ * Puts a hashtag line on its own paragraph just above the disclaimer (full or legacy),
+ * or at the end when there is no disclaimer. Does nothing without tags.
+ */
+export function withHashtagsBeforeDisclaimer(text: string, tags: string): string {
+  const body = text.trim();
+  const line = tags.trim();
+  if (!line) return body;
+  let at = body.indexOf(VIDEO_DISCLAIMER);
+  if (at < 0) {
+    const note = /not medical advice\.?/i.exec(body);
+    if (note) at = body.lastIndexOf("\n\n", note.index) + 1; // start of that paragraph (0 if first)
+  }
+  if (at < 0) return body ? `${body}\n\n${line}` : line;
+  const before = body.slice(0, at).trim();
+  return [before, line, body.slice(at).trim()].filter(Boolean).join("\n\n");
+}
