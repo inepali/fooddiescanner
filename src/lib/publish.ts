@@ -113,3 +113,59 @@ export async function publishScan(id: string, platform: Platform, opts: PublishO
   if (error) throw new Error(error.message);
   return row as PublishedRow;
 }
+
+/**
+ * Posts a comparison's landscape (1920x1080) cut to YouTube as a regular video, not a Short:
+ * no #Shorts tag, and the wide frame keeps YouTube from treating it as one.
+ */
+export async function publishComparisonYouTube(id: string, opts: PublishOptions = {}): Promise<PublishedRow> {
+  const db = supabase();
+  const { data: cmp } = await db.from("comparisons").select("video_path_landscape, social_copy").eq("id", id).maybeSingle();
+  if (!cmp) throw new HttpError("Comparison not found.", 404);
+  const videoPath = cmp.video_path_landscape as string | null;
+  if (!videoPath) throw new HttpError("Render the landscape (1920x1080) video first.");
+  const all = cmp.social_copy as Record<string, { title?: string; description?: string; hashtags?: string[] }> | null;
+  const copy = all?.youtube ?? all?.instagram ?? null;
+  if (!copy) throw new HttpError("Generate the social copy first.");
+  const parts = {
+    title: copy.title ?? "",
+    description: withDisclaimer(copy.description ?? ""),
+    hashtags: copy.hashtags ?? [],
+  };
+
+  const { data: existing } = await db
+    .from("social_posts")
+    .select("id, status")
+    .eq("comparison_id", id)
+    .eq("platform", "youtube")
+    .eq("video_path", videoPath)
+    .in("status", ["processing", "published"]);
+  if (existing && existing.length > 0 && !opts.again) {
+    throw new HttpError("This video is already posted to YouTube. Choose 'Post again' to send it anyway.", 409);
+  }
+
+  const privacy = opts.privacy ?? "private";
+  if (!(YOUTUBE_PRIVACY as readonly string[]).includes(privacy)) throw new HttpError("Unknown privacy setting.");
+  const { token } = await liveToken("youtube");
+  const file = await getMedia("videos", videoPath);
+  const meta = youtubeMetadata(parts, privacy as YouTubePrivacy, false);
+  const remoteId = await youtubeUpload(token, file, meta);
+  const permalink = `https://www.youtube.com/watch?v=${remoteId}`;
+
+  const { data: row, error } = await db
+    .from("social_posts")
+    .insert({
+      comparison_id: id,
+      platform: "youtube",
+      video_path: videoPath,
+      remote_id: remoteId,
+      privacy,
+      caption: meta.snippet.description,
+      status: "published",
+      permalink,
+    })
+    .select("id, status, platform, permalink")
+    .single();
+  if (error) throw new Error(error.message);
+  return row as PublishedRow;
+}
