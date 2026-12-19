@@ -23,8 +23,6 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
         </Link>
         <nav aria-label="Main" className="hidden items-center gap-7 text-[15px] font-medium md:flex">
           <Link href="/c" className="text-[#14201A] hover:text-[#1E6B45]">Categories</Link>
-          <Link href="/#recent" className="text-[#14201A] hover:text-[#1E6B45]">Browse scans</Link>
-          <Link href="/#scoring" className="text-[#14201A] hover:text-[#1E6B45]">How scoring works</Link>
           <Link href="/#ingredients" className="text-[#14201A] hover:text-[#1E6B45]">Ingredients</Link>
           <Link href="/#contribute" className="text-[#14201A] hover:text-[#1E6B45]">Contribute</Link>
           <Link href="/#faq" className="text-[#14201A] hover:text-[#1E6B45]">FAQ</Link>

@@ -137,6 +137,14 @@ export default async function Home() {
         <div className="mt-2 flex w-full justify-center">
           <SearchBar />
         </div>
+        <div className="flex flex-wrap justify-center gap-3">
+          <Link href="/#recent" className="flex min-h-12 items-center rounded-full bg-[#14201A] px-6 font-bold text-white no-underline hover:bg-[#2F3D35]">
+            Browse scans
+          </Link>
+          <Link href="/#scoring" className="flex min-h-12 items-center rounded-full border-2 border-[#14201A] px-6 font-bold text-[#14201A] no-underline hover:bg-white">
+            How scoring works
+          </Link>
+        </div>
         {chips.length > 0 && (
           <div className="flex max-w-3xl flex-wrap items-center justify-center gap-2.5">
             <span className="text-sm font-semibold text-[#3C4A42]">Most flagged:</span>
