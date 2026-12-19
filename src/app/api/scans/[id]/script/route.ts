@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { fetchReferenceFacts } from "@/lib/references";
 import { createScript, offFactsLine, parseScript, parseTone, type VideoScript } from "@/lib/script";
 import { applyEdits } from "@/lib/script-edit";
 import { HttpError, handler, json, paramId } from "@/lib/http";
@@ -86,11 +87,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     .single();
 
   try {
+    const officialFacts = await fetchReferenceFacts(db, (ings ?? []).map((i) => i.raw_name as string));
     const script = await createScript({
       productName: scan.product_name,
       overall: scan.overall_score,
       allergens: scan.allergens ?? [],
       offFacts: offFactsLine(scan.off_data),
+      officialFacts,
       photos,
       tone,
       recentHooks,

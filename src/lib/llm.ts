@@ -1,4 +1,4 @@
-// Plain text generation with Gemini when GEMINI_API_KEY is set, otherwise Claude.
+// Plain text generation with Claude (ANTHROPIC_MODEL, default claude-sonnet-5-5) when ANTHROPIC_API_KEY is set, otherwise Gemini.
 // (Label photo analysis lives in analyze.ts.)
 
 type GeminiResponse = { candidates?: { content?: { parts?: { text?: string }[] } }[] };
@@ -15,7 +15,7 @@ const MAX_IMAGE_BYTES = 3.5 * 1024 * 1024;
 
 export async function generateText(prompt: string, images: LlmImage[] = []): Promise<string> {
   const pics = images.filter((i) => i.data.length <= MAX_IMAGE_BYTES).slice(0, MAX_IMAGES);
-  const geminiKey = process.env.GEMINI_API_KEY;
+  const geminiKey = process.env.ANTHROPIC_API_KEY ? undefined : process.env.GEMINI_API_KEY;
   if (geminiKey) {
     const model = (process.env.GEMINI_MODEL ?? "gemini-2.5-flash").replace(/^models\//, "");
     const res = await fetch(
