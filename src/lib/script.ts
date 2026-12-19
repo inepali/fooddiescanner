@@ -42,6 +42,8 @@ export type ScriptInput = {
   ingredients: { name: string; score: number; reason: string | null }[];
   /** Open Food Facts cross-check, when the product was matched. */
   offFacts?: string | null;
+  /** Official FDA/EFSA facts for ingredients on this label, one line each (references.ts). */
+  officialFacts?: string[];
   /** Photos of the real product sent with the request, numbered from 1 in the prompt. */
   photos?: LlmImage[];
   tone?: Tone;
@@ -193,7 +195,11 @@ FACTS
 - Allergens on the label: ${i.allergens.join(", ") || "none stated"}
 - Ingredients on the label: ${i.ingredients.length} (${c.counts.good} good, ${c.counts.fair} fair, ${c.counts.poor} poor)
 ${i.offFacts ? `- Open Food Facts says: ${i.offFacts}. Use only as supporting evidence inside the pros, cons or health risks (for example, NOVA group 4 means ultra-processed), never as the headline. Say each of these by name exactly once, in the section where it fits (for example \"Nutri-Score D\", \"NOVA group 4\", \"Green-Score B\"), because the video shows a badge for it the moment you say it.\n` : ""}
-${bestHeader} on this label, best first (group in brackets; never say the group or any number out loud):
+${i.officialFacts?.length ? `OFFICIAL REFERENCES (from the FDA and EFSA databases; these are the ONLY agency facts you may state):
+${i.officialFacts.map((f) => `- ${f}`).join("\n")}
+Use them in the cons or health risks where they fit, naming the agency out loud ("The FDA lists it as a flavor enhancer", "EFSA's safe daily limit is..."). Say limits in plain words a viewer can picture. Never state any other FDA or EFSA position, and never stretch these beyond what they say.
+
+` : ""}${bestHeader} on this label, best first (group in brackets; never say the group or any number out loud):
 ${tagged(c.best)}
 
 ${worstHeader} on this label, worst first:
@@ -221,7 +227,7 @@ STRUCTURE (in this order, 5 to 7 scenes, "seconds" adding up to 25-40; the signp
 ${prosStep}
 ${consStep}
 ${risksStep}
-5. "outro" (about 6 s): the BOTTOM LINE in ONE plain sentence with the honest verdict in words (no number), attributed to the rubric. Then ONE short question people will answer differently, that invites comments without leading the answer, such as "Would you still buy it?" or "Is this in your cart?". Then a closing line of 8 words or fewer that asks viewers to follow (or subscribe) for the next scan, for example "Follow for the next label check." Never ask for likes, never rattle off "Like, comment and subscribe!", never mention the website, and never say or hint which product comes next. The video MUST end with that question followed by that short closing line.
+5. "outro" (about 7 s): the BOTTOM LINE in ONE plain sentence with the honest verdict in words (no number), attributed to the rubric. Then ONE short personal take in first person, 10 words or fewer, that follows from that verdict, such as "Would I buy it? Yes, but not every day." Then ONE short question people will answer differently, that invites comments without leading the answer, such as "Would you still buy it?" or "Is this in your cart?". Then a closing line of 8 words or fewer that asks viewers to follow (or subscribe) for the next scan, for example "Follow for the next label check." Never ask for likes, never rattle off "Like, comment and subscribe!", never mention the website, and never say or hint which product comes next. The video MUST end with that question followed by that short closing line.
 Cover exactly the ingredients in the two lists above, no more and no fewer, and use their real counts.
 
 KEEP PEOPLE WATCHING (signposts, not cliffhangers). Viewers drop off fast, so plant two neutral signposts of 4 words or fewer. Count time at about 2.5 spoken words per second:
