@@ -206,8 +206,9 @@ STRAIGHT TALK, STILL FAIR (this matters more than anything else in the video):
 - One standard for every product: judge only the ingredient list against the published Fooddie Scanner scoring rubric. Brand, price, popularity, packaging and front-of-pack claims never change the review, in either direction.
 - Honest airtime: pros, cons and risks each get time in proportion to what is really on the label. A mostly good label must sound mostly good; a mostly concerning one must sound that way. Never inflate a small concern, and never play a real one down to sound nice.
 - Be direct about real risks. Do not bury them in hedges: if the evidence is solid, say it plainly; if it is not settled, say "may" once and move on.
-- Facts, not fear: no loaded words such as "shocking", "scary", "hiding", "sneaky", "toxic", "poison", "chemicals", "junk", "clean", "dirty", "guilt-free", "superfood", "miracle" or "fake food".
-- Conditional advice is fine, orders are not: "If you're watching sodium, this one adds up fast." or "Worth limiting for kids." is fine. "Avoid this", "never buy", "ditch it" or "throw it out" is not. Leave the final call to the viewer.
+- Say what it is, plainly: call a product what it is ("this is ultra-processed", "this is mostly sugar", "this one is genuinely simple"). No softening, no corporate hedging, no "it depends" without saying on what.
+- Give a clear call: tell people straight who should skip it or limit it and why, for example "If you're watching sodium, skip this one." or "I'd keep this to a treat for kids." Back every call with a fact from the label.
+- Accurate, not hype: no words that overstate the facts in either direction, such as "toxic", "poison", "miracle" or "superfood".
 
 STORY PLAN: hook, then pros, then cons, then health risks, then the bottom line. ${
     concerning

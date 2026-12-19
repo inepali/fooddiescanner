@@ -89,9 +89,9 @@ async function analyzeWithGemini(image: Buffer, mediaType: string, key: string) 
   return parseAnalysis(text);
 }
 
-// Uses Gemini when GEMINI_API_KEY is set, otherwise Claude.
+// Uses Claude when ANTHROPIC_API_KEY is set, otherwise Gemini.
 export async function analyzeLabel(image: Buffer, mediaType: string): Promise<LabelAnalysis> {
-  const geminiKey = process.env.GEMINI_API_KEY;
+  const geminiKey = process.env.ANTHROPIC_API_KEY ? undefined : process.env.GEMINI_API_KEY;
   if (geminiKey) return analyzeWithGemini(image, mediaType, geminiKey);
 
   const key = process.env.ANTHROPIC_API_KEY;
