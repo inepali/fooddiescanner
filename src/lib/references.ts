@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 // Official agency facts (FDA, EFSA) for the ingredients on a label.
-// Rows come from the official_references table (migration 0027).
+// Rows come from the official_references table (migration 0028).
 
 export type OfficialRef = {
   source: "FDA" | "EFSA";
