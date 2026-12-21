@@ -2,13 +2,15 @@
 
 /** About 2.5 spoken words per second. */
 export const WORDS_PER_SECOND = 2.5;
-/** 25-40 seconds of narration is roughly 60-100 words. */
-export const MIN_WORDS = 60;
-export const MAX_WORDS = 100;
-/** The length a script aims for (about 32 s). */
-export const TARGET_WORDS = 80;
+/** The length single-product videos aim for, as written in prompts and hints. */
+export const VIDEO_RANGE = "15-20";
+/** 15-20 seconds of narration is roughly 36-52 words (real voice takes run at about 2.6 words per second). */
+export const MIN_WORDS = 36;
+export const MAX_WORDS = 52;
+/** The length a script aims for (about 18 s). */
+export const TARGET_WORDS = 45;
 /** The editor flags a script longer than this many spoken seconds. */
-export const MAX_SPOKEN_SECONDS = 40;
+export const MAX_SPOKEN_SECONDS = 21;
 /**
  * Single-product renders refuse a voiceover longer than this (set MAX_VIDEO_SECONDS to change it).
  * Comparison videos are not affected.

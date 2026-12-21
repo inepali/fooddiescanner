@@ -153,30 +153,25 @@ test("pickCandidates: best greens, worst reds, trivial water skipped", () => {
 });
 
 test("prompt: groups and tone in, no numeric scores, ends on a question rule", () => {
-  const p = buildPrompt({ productName: "Oat Bar", overall: 52, allergens: [], ingredients: ings, tone: "playful" });
+  const p = buildPrompt({ productName: "Oat Bar", overall: 57, allergens: [], ingredients: ings, tone: "playful" });
   assert.match(p, /Upbeat, witty/);
-  assert.match(p, /THE TWO BEST[^]*Whole grain oats[^]*THE THREE WORST[^]*Red 40/); // 2 good; 3 of the fair/poor ones
-  assert.match(p, /COUNTS FOR THIS LABEL/);
-  assert.match(p, /sits on the lower side/); // under 60: the lower-side summary, by the rubric
-  assert.doesNotMatch(p, /SUMMARY FOR THIS PRODUCT: by the scoring rubric, this ingredient list is mostly on the good side/);
+  assert.match(p, /MAIN FINDING[^]*Red 40[^]*Cane sugar[^]*THE OTHER SIDE[^]*Whole grain oats/); // under 60: concern leads, one strength follows
+  assert.match(p, /lower side by our rubric/);
   assert.match(p, /STRAIGHT TALK, STILL FAIR/);
-  assert.match(p, /PROS[^]*CONS[^]*HEALTH RISKS TO KNOW[^]*BOTTOM LINE/); // the straight-talk order
-  assert.doesNotMatch(p, /saving the very worst for last|mystery with a reveal|what's hiding/);
   assert.match(p, /Would you still buy it\?/);
   assert.match(p, /never say or show any numeric score/i);
   assert.doesNotMatch(p, /\/100/);
-  assert.doesNotMatch(p, /\b52\b/); // the overall number is never given to the model
+  assert.doesNotMatch(p, /\b57\b/); // the overall number is never given to the model
   assert.match(p, /a mixed bag/);
 });
 
-test("prompt: empty group is shown as none", () => {
+test("prompt: a clean label leads with the good news and invents no concern", () => {
   const p = buildPrompt({ productName: null, overall: 90, allergens: [], ingredients: [{ name: "Oats", score: 95, reason: null }] });
-  assert.match(p, /mostly on the good side/); // 60 and over: says so, still full context on the weaker ones
-  assert.match(p, /THE BEST ingredient on this label[^]*Oats \[good\][^]*THE WORST ingredients on this label[^]*\(none\)/); // one good ingredient: best only
-  assert.match(p, /skip this section/);
-  assert.match(p, /NO worst ingredients/);
-  assert.match(p, /Nothing on this label is flagged/);
-  assert.doesNotMatch(p, /sits on the lower side/);
+  assert.match(p, /mostly on the good side/);
+  assert.match(p, /MAIN FINDING[^]*Oats \[good\][^]*THE OTHER SIDE[^]*\(none\)/);
+  assert.match(p, /never invent a concern and never say "worst"/);
+  assert.match(p, /"Just one ingredient"/);
+  assert.doesNotMatch(p, /lower side/);
   const c = pickCandidates(ings);
   assert.deepEqual([c.best.length, c.worst.length], [2, 3]); // water skipped; best only good, worst only fair/poor
   assert.equal(c.worst[0].group, "poor");
@@ -197,13 +192,9 @@ test("pickCandidates: best only good, worst only fair/poor, three each at most, 
     assert.equal(new Set(names).size, names.length);
   }
   const p = buildPrompt({ productName: null, overall: 85, allergens: [], ingredients: mk([90, 85, 80, 55]) });
-  assert.match(p, /the three best ingredients and the worst ingredient/);
-  assert.match(p, /NOT three and three/);
-  const clean = buildPrompt({ productName: null, overall: 90, allergens: [], ingredients: mk([90, 85]) });
-  assert.match(clean, /never say \"worst\"/);
-  const full = buildPrompt({ productName: null, overall: 50, allergens: [], ingredients: mk([95, 90, 85, 80, 75, 50, 45, 30, 20, 10]) });
-  assert.match(full, /THE THREE BEST[^]*THE THREE WORST/);
-  assert.doesNotMatch(full, /COUNTS FOR THIS LABEL/);
+  assert.match(p, /MAIN FINDING[^]*I0 \[good\][^]*THE OTHER SIDE[^]*I3 \[fair\]/); // mostly good: the good news leads
+  const junk = buildPrompt({ productName: null, overall: 20, allergens: [], ingredients: mk([30, 20]) });
+  assert.match(junk, /never invent a benefit/);
 });
 
 test("wrongCount catches a script that says the wrong number", () => {
@@ -289,21 +280,18 @@ test("parseDelivery falls back to As cloned", () => {
   assert.equal(parseDelivery(null), "original");
 });
 
-test("script prompt asks for signposts at 10s and 20s, a short follow line, and no next-scan pick", () => {
+test("script prompt: no signposts, a short follow line, and no next-scan pick", () => {
   const p = buildPrompt({ productName: "Oat Bar", overall: 52, allergens: ["milk"], ingredients: [{ name: "Oats", score: 95, reason: null }, { name: "Sugar", score: 20, reason: null }] });
-  assert.match(p, /Near 0:10/);
-  assert.match(p, /Near 0:20/);
-  assert.match(p, /follow \(or subscribe\) for the next scan/);
+  assert.match(p, /No signposts/);
+  assert.match(p, /asking to follow for the next scan/);
   assert.match(p, /Never name or hint at the next product/);
-  assert.match(p, /allergens on the label \(milk\)/); // allergens are called out in the health risks
-  assert.doesNotMatch(p, /next_scan|TOMORROW'S SCAN|teaser/i);
-  assert.doesNotMatch(p, /Is it any better\?/);
+  assert.doesNotMatch(p, /next_scan|TOMORROW'S SCAN|teaser|Near 0:10/i);
 });
 
-test("script prompt sets a hard 25-40 second word budget", () => {
+test("script prompt sets a hard 15-20 second word budget", () => {
   const p = buildPrompt({ productName: "Oat Bar", overall: 52, allergens: [], ingredients: [{ name: "Oats", score: 95, reason: null }] });
   assert.match(p, new RegExp(`between ${MIN_WORDS} and ${MAX_WORDS} words`));
-  assert.match(p, /"seconds" must add up to 25-40/);
+  assert.match(p, /"seconds" adding up to 15-20/);
   assert.equal(wordCount({ title: "t", scenes: [{ seconds: 5, visual: "v", voiceover: "one two three" }, { seconds: 5, visual: "v", voiceover: "four five" }] }), 5);
 });
 

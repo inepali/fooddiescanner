@@ -48,15 +48,16 @@ test("script: hook fields are parsed and cleaned", () => {
   assert.equal(estimatedSeconds(s), spokenSeconds(13));
 });
 
-test("script: prompt is hook-first, 25-40 s, three findings, no spoken score", () => {
+test("script: prompt is finding-first, 15-20 s, one main point, no spoken score", () => {
   const ings = Array.from({ length: 10 }, (_, i) => ({ name: `I${i}`, score: 95 - i * 9, reason: null }));
   const p = buildPrompt({ productName: "Kirkland Butter", overall: 38, allergens: [], ingredients: ings });
-  assert.match(p, /25-40 second vertical/);
+  assert.match(p, /15-20 second vertical/);
   assert.match(p, new RegExp(`between ${MIN_WORDS} and ${MAX_WORDS} words`));
-  assert.match(p, /names the brand and product/);
+  assert.match(p, /ONE main finding/);
   assert.match(p, /"onScreenHook"/);
   assert.match(p, /"searchPhrase"/);
-  assert.match(p, /THE THREE BEST[^]*THE THREE WORST/);
+  assert.match(p, /MAIN FINDING[^]*I9 \[poor\][^]*THE OTHER SIDE[^]*I0 \[good\]/); // a low scorer leads with the concern
+  assert.match(p, /Listed FIRST on the label: I0\./);
   assert.match(p, /never ask for likes/i);
   assert.doesNotMatch(p, /\b38\b/);
   assert.equal(hasBannedOpening("Kirkland butter: every ingredient explained."), true);

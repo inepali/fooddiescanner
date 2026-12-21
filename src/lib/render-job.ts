@@ -6,17 +6,15 @@ import { getMedia, putMedia } from "./storage";
 import { latestVideo } from "./queries";
 import { parseScript, wordCount } from "./script";
 import { VIDEO_DISCLAIMER_SHORT } from "./disclaimer";
-import { maxVideoSeconds } from "./video-length";
+import { MAX_WORDS, MIN_WORDS, maxVideoSeconds } from "./video-length";
 import { FOOTAGE_OVERRUN_SECONDS, hookText, pickMusic } from "./render-options";
 import { buildAss } from "./captions";
 import { assignSources, planFootage, planSegments, type PhotoRef } from "./timeline";
 import { RING_CENTER, RING_SIZE, buildFfmpegArgs, probeDuration, runFfmpeg, type RenderProgress, type RenderSegment } from "./render";
 import { ringPng } from "./ring";
-import { badgeCardPng, badgeCards, badgeTimes } from "./badges";
 import { DEFAULT_REVEAL, revealSeconds, type RevealChoice } from "./reveal";
 import { BAND_HEX, bandFor } from "./scoring";
 import type { MediaRow } from "./db-types";
-import type { OffSummary } from "./openfoodfacts";
 
 const FONT_NAME = "DejaVu Sans";
 
@@ -49,7 +47,7 @@ export async function runRender(scanId: string, jobId: string, reveal: RevealCho
     if (!video.audio_path) throw new Error("Generate the voiceover first.");
     const script = parseScript(video.script);
 
-    const { data: scan } = await db.from("scans").select("overall_score, off_data, product_name").eq("id", scanId).maybeSingle();
+    const { data: scan } = await db.from("scans").select("overall_score, product_name").eq("id", scanId).maybeSingle();
 
     const { data: mediaData } = await db
       .from("scan_media")
@@ -100,7 +98,7 @@ export async function runRender(scanId: string, jobId: string, reveal: RevealCho
     if (total > limit + 0.5) {
       throw new Error(
         `The voiceover is ${Math.round(total)} s; short videos are capped at ${limit} s so people watch to the end. ` +
-          "Rewrite or shorten the script (aim for 60-100 words), make a new voice take, then render again.",
+          `Rewrite or shorten the script (aim for ${MIN_WORDS}-${MAX_WORDS} words), make a new voice take, then render again.`,
       );
     }
 
@@ -125,12 +123,8 @@ export async function runRender(scanId: string, jobId: string, reveal: RevealCho
     }
     if (segments.length === 0) throw new Error("Nothing to put on screen.");
 
-    const off = (scan?.off_data ?? null) as Partial<OffSummary> | null;
-    const badgeData = { nutriscore: off?.nutriscore ?? null, nova: off?.nova ?? null, green: off?.green ?? null };
-    const cards = badgeCards(badgeData);
     const revealAt = revealSeconds(reveal, outTotal);
-    // Each badge pops in as the narrator names it; any never spoken appears with the score.
-    const badgeAt = badgeTimes(badgeData, words, revealAt);
+    // One number on screen: ours. The NOVA / Nutri-Score / Green-Score cards stay on the public scan page.
 
     const assFile = join(dir, "captions.ass");
     await writeFile(
@@ -143,8 +137,6 @@ export async function runRender(scanId: string, jobId: string, reveal: RevealCho
         ringCenter: RING_CENTER,
         revealAt,
         ringColor: scan?.overall_score != null ? BAND_HEX[bandFor(scan.overall_score)] : undefined,
-        badges: cards.length ? badgeData : undefined,
-        badgeAt,
         // Short videos: a one-line disclaimer (the full text is in the caption or pinned comment), and the hook up front.
         disclaimer: VIDEO_DISCLAIMER_SHORT,
         disclaimerStyle: "line",
@@ -158,13 +150,6 @@ export async function runRender(scanId: string, jobId: string, reveal: RevealCho
       await writeFile(ringFile, ringPng(RING_SIZE, scan.overall_score, BAND_HEX[bandFor(scan.overall_score)]));
       ringBlankFile = join(dir, "ring-blank.png");
       await writeFile(ringBlankFile, ringPng(RING_SIZE, 0, "#3b82f6"));
-    }
-
-    const badgeFiles: { file: string; x: number; y: number; at: number }[] = [];
-    for (const [i, c] of cards.entries()) {
-      const file = join(dir, `badge${i}.png`);
-      await writeFile(file, badgeCardPng(c));
-      badgeFiles.push({ file, x: c.x, y: c.y, at: badgeAt[i] });
     }
 
     const musicFile = await pickMusic(scanId);
@@ -184,7 +169,6 @@ export async function runRender(scanId: string, jobId: string, reveal: RevealCho
         outFile,
         ringFile,
         ringBlankFile,
-        badges: badgeFiles,
         revealAt,
         total: outTotal,
         preset: process.env.RENDER_PRESET || "veryfast",

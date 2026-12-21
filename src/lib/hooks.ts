@@ -13,36 +13,38 @@ export type HookStyle = {
   examples: string[];
 };
 
+// Every style states a finding in its first words; they differ only in the angle. Styles that
+// opened with setup ("I flipped it over", "Let's check the label") lost viewers at 0:01.
 export const HOOK_STYLES: HookStyle[] = [
   {
     id: "shock",
-    rule: "LABEL FACT: open with one notable, specific, TRUE fact from this label (what comes first, how long or short the list is, where an ingredient sits). It can be good news or a concern; pick whichever is most notable, not whichever sounds worse. A calm statement, not a question, with no alarm words.",
-    examples: ["Oats come first on this label. Sugar comes third.", "Twenty-three ingredients. Let's go through them fairly."],
+    rule: "LABEL FACT: state the most surprising TRUE fact from this label (what is listed first, how many sugars, how short the list is). Good news or a concern, whichever is most notable. A calm statement, no alarm words.",
+    examples: ["Four kinds of added sugar in one biscuit.", "Two ingredients. That's the whole label."],
   },
   {
     id: "challenge",
-    rule: "CHALLENGE: open by putting the viewer on the spot about their own choice or a guess (would they buy it, pack it, guess an ingredient's position).",
-    examples: ["Would you pack this in a lunchbox? Let's read it first.", "Guess what's listed right after the oats."],
+    rule: "YOUR CHOICE: put the finding and the viewer's own habit in one line, with \"you\" or \"your\".",
+    examples: ["Your kid's lunchbox snack lists sugar before fruit.", "You're paying extra for these same three ingredients."],
   },
   {
     id: "myth",
-    rule: "CLAIM CHECK: open by quoting a front-of-pack claim or a common belief about this kind of product, then say you'll check it against the ingredient list. Stay open to it holding up: the claim may well be fair. Neutral, never accuse the brand.",
-    examples: ["The front says 'whole grain'. Let's see how much.", "People call this the smart snack. Let's check the label."],
+    rule: "CLAIM VS LABEL: put what the front of the pack or common belief says right next to what the list shows, in one breath. Neutral, never accuse the brand. If the claim holds up, say so.",
+    examples: ["The front says whole grain. The list says four sugars.", "People fear this one. It has two ingredients."],
   },
   {
     id: "store",
-    rule: "STORE ANGLE: open with where it is sold or how often people buy it (a weekly staple, a best-seller, the snack aisle), then \"I flipped it over.\" Never invent sales figures or rankings.",
-    examples: ["A cart staple at every warehouse store. I flipped it over.", "You've walked past this a hundred times. Here's the back."],
+    rule: "STORE ANGLE: name the store or brand and the finding in the same sentence. Never invent sales figures or where it is sold.",
+    examples: ["Costco's butter is just cream and flavoring.", "This Aldi bread has more fiber than sugar."],
   },
   {
     id: "story",
-    rule: "STORY: open first-person, in one or two short lines: you buy or see this often, so you read the whole label, curious rather than alarmed.",
-    examples: ["I buy this all the time. So I finally read the whole label.", "This was in my cart, so I read the back before checkout."],
+    rule: "FIRST PERSON: one line, what you found, already found. Start with \"I\" and reach the finding by the fifth word. Never claim you bought, ate or tested it.",
+    examples: ["I counted four sugars on this label.", "I found one ingredient here. Milk."],
   },
   {
     id: "verdict",
-    rule: "SUMMARY FIRST: open with a balanced one-line summary in words (never a number) that names one strength and one thing worth knowing, as the scoring rubric sees it.",
-    examples: ["Some real strengths here, and one ingredient worth knowing.", "A short, simple label, with one thing to keep in mind."],
+    rule: "VERDICT FIRST: say what this product really is, in plain words, the way you would tell a friend. Never a number, and never vague (\"some strengths, one concern\").",
+    examples: ["This breakfast biscuit is closer to a cookie.", "This is about as simple as bread gets."],
   },
 ];
 
@@ -58,9 +60,13 @@ export function pickHookStyle(recent: string[] = [], rand: () => number = Math.r
   return from[Math.min(from.length - 1, Math.floor(rand() * from.length))];
 }
 
+/** Openers that delay the finding: "Let's read the label", "I flipped the box over", "Here's what to know". */
+const SETUP_OPENING = /\b(?:let'?s (?:read|check|see|look|go|find)|i flipped|flip(?:ped)? (?:it|the \w+) over|here'?s (?:the back|what)|read(?:ing)? the (?:whole |back )?label|guess what|what to know|before you (?:eat|take|buy))\b/i;
+
 /** The tired openers every script used to start with. */
 const BANNED_OPENING = /^\W*(?:(?:so|okay|ok|hey|guys)[,!.\s]+)*(?:healthy\b|every ingredient explained|[^.?!]{0,60}\bevery ingredient explained|looks healthy|is (?:this|it|that)\b[^.?!]{0,40}\bhealthy\b|is [^.?!]{0,40}\bactually healthy\b|but is it healthy)/i;
 
 export function hasBannedOpening(firstLine: string): boolean {
-  return BANNED_OPENING.test(firstLine.trim());
+  const line = firstLine.trim();
+  return BANNED_OPENING.test(line) || SETUP_OPENING.test(line.split(/(?<=[.!?])\s/).slice(0, 2).join(" "));
 }

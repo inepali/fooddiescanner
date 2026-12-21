@@ -1,5 +1,5 @@
 // When the score ring and the NOVA / Nutri-Score / Green-Score badges appear in the video.
-// Default: right away. With 25-40 s videos the score is part of the hook (people decide in the first
+// Default: right away. With 15-20 s videos the score is part of the hook (people decide in the first
 // second whether to keep watching); holding it back is still an option.
 
 export type RevealChoice = "start" | "10" | "15" | "25" | "end";

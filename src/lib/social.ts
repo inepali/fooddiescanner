@@ -13,7 +13,7 @@ export class NotReadyError extends Error {}
 export async function writeSocialCopy(db: SupabaseClient, scanId: string): Promise<CopyResult> {
   const { data: scan } = await db
     .from("scans")
-    .select("id, product_name, status, overall_score, off_data")
+    .select("id, product_name, status, overall_score, off_data, allergens")
     .eq("id", scanId)
     .maybeSingle();
   if (!scan) throw new NotReadyError("Scan not found.");
@@ -53,6 +53,7 @@ export async function writeSocialCopy(db: SupabaseClient, scanId: string): Promi
     question,
     // No "tomorrow's video" teaser in captions any more (dropped from the scripts too).
     offFacts: offFactsLine(scan.off_data),
+    allergens: (scan.allergens as string[] | null) ?? [],
     ingredients: (ings ?? []).map((i) => ({ name: i.raw_name as string, score: (i.score as number | null) ?? 50 })),
   });
   // TikTok and Instagram: the product-specific tags first, your standing tags only fill the gaps, at most five, no broad tags.

@@ -961,7 +961,7 @@ export default function ScanWorkspace(props: StudioProps) {
               <div className="h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${Math.max(percent, 2)}%` }} />
             </div>
             <p className="text-xs text-neutral-500">
-              A 60-second video usually takes under a minute. You can leave this page; it will be here when you
+              The video usually takes under a minute. You can leave this page; it will be here when you
               come back.
             </p>
             <button
@@ -980,7 +980,7 @@ export default function ScanWorkspace(props: StudioProps) {
         ) : (
           <>
           <label className="block space-y-1 text-sm">
-            <span className="text-xs text-neutral-500">Show the score and rating badges</span>
+            <span className="text-xs text-neutral-500">Show the score</span>
             <select value={reveal} onChange={(e) => setReveal(e.target.value as RevealChoice)} className="w-full rounded-xl bg-neutral-100 px-2 py-2 text-sm">
               {REVEAL_CHOICES.map((r) => (
                 <option key={r.id} value={r.id}>
@@ -988,7 +988,7 @@ export default function ScanWorkspace(props: StudioProps) {
                 </option>
               ))}
             </select>
-            <span className="block text-xs text-neutral-500">Holding the score back gives people a reason to keep watching.</span>
+            <span className="block text-xs text-neutral-500">Most viewers decide in the first second, so show it right away. For your own footage, put a moving shot first: a hand picking it up, or a finger on the ingredient line.</span>
           </label>
           <button
             className={btn}

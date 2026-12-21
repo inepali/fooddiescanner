@@ -73,7 +73,7 @@ export type RefineInput = {
 export function buildRefinePrompt(i: RefineInput): string {
   const one = i.scene !== undefined;
   const lines = i.script.scenes.map((s, n) => `${n}. [${s.section ?? "line"}] ${s.voiceover}`).join("\n");
-  return `You are polishing the voiceover of a ~60-second TikTok / Reels video about a packaged food's ingredient label. The creator already edited it by hand: keep their meaning, facts and wording choices, and change as little as needed.
+  return `You are polishing the voiceover of a 15-20 second TikTok / Reels video about a packaged food's ingredient label. The creator already edited it by hand: keep their meaning, facts and wording choices, and change as little as needed.
 
 Product: ${i.productName ?? "unnamed product"}
 Ingredients on the label (talk about no others): ${i.ingredients.slice(0, 60).join(", ") || "n/a"}

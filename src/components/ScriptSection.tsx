@@ -62,7 +62,7 @@ export default function ScriptSection({
     const tooLong = secs > MAX_SPOKEN_SECONDS;
     return (
       <p className={`text-xs ${tooLong ? "font-medium text-red-600" : n < MIN_WORDS ? "text-amber-700" : "text-neutral-500"}`}>
-        {n} words · about {secs}s spoken (aim for {MIN_WORDS}–{MAX_WORDS} words, 25–40 s){tooLong ? " · too long: cut a finding before making the voice" : ""}
+        {n} words · about {secs}s spoken (aim for {MIN_WORDS}–{MAX_WORDS} words, 15–20 s){tooLong ? " · too long: cut a finding before making the voice" : ""}
       </p>
     );
   };
@@ -237,7 +237,7 @@ export default function ScriptSection({
               value={hookText}
               onChange={(e) => setHookText(e.target.value)}
               maxLength={48}
-              placeholder='e.g. "Costco butter: not just cream?"'
+              placeholder='the finding, e.g. "Four kinds of added sugar"'
               className="w-full rounded-xl bg-white px-3 py-2 text-sm text-neutral-900"
             />
           </label>

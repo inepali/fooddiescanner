@@ -1,4 +1,5 @@
 import { generateText } from "./llm.ts";
+import { dropFalseFirst, falseFirstClaim } from "./label-facts.ts";
 import { CAPTION_DISCLAIMER_SHORT, VIDEO_DISCLAIMER } from "./disclaimer.ts";
 
 // TikTok / Instagram / YouTube titles, descriptions and hashtags for a scanned product.
@@ -42,6 +43,8 @@ export type CopyInput = {
   searchPhrase?: string | null;
   /** The closing question the video asks, reused as the caption's comment prompt. */
   question?: string | null;
+  /** Allergens on the label: written in the caption, since the short video no longer has time to say them. */
+  allergens?: string[];
 };
 
 /** Lowercase, strip '#', spaces and punctuation, drop empties and duplicates. */
@@ -114,9 +117,9 @@ export function finishScanCopy(r: CopyResult, i: Pick<CopyInput, "productName" |
 }
 
 function buildPrompt(i: CopyInput): string {
-  const list = (items: { name: string; score: number }[]) =>
-    items.map((x) => `${x.name} (${x.score})`).join(", ") || "none";
-  const byScore = [...i.ingredients].sort((a, b) => a.score - b.score);
+  const list = (items: { name: string; score: number; position: number }[]) =>
+    items.map((x) => `${x.name} (${x.score}, #${x.position} on the label)`).join(", ") || "none";
+  const byScore = i.ingredients.map((x, n) => ({ ...x, position: n + 1 })).sort((a, b) => a.score - b.score);
   const score = `${Math.round(i.overall)}/100`;
   return `Write post copy for a TikTok, an Instagram Reel and a YouTube Short about a packaged food's ingredient scan.
 
@@ -124,13 +127,14 @@ Facts (use ONLY these; do not invent numbers, brands or health claims):
 - Product: ${i.productName ?? "unnamed product"}
 - Overall score: ${score} (100 = healthiest)
 - Video title: ${i.scriptTitle ?? "n/a"}
-${i.searchPhrase ? `- Search phrase people type: "${i.searchPhrase}"\n` : ""}${i.offFacts ? `- Open Food Facts: ${i.offFacts}\n` : ""}- Lowest scoring (score): ${list(byScore.slice(0, 3))}
-- Highest scoring (score): ${list(byScore.slice(-2).reverse())}
+${i.searchPhrase ? `- Search phrase people type: "${i.searchPhrase}"\n` : ""}${i.offFacts ? `- Open Food Facts: ${i.offFacts}\n` : ""}- Listed first on the label: ${i.ingredients[0]?.name ?? "unknown"}. Only this one may be called the first, top or main ingredient; a low score does NOT mean there is a lot of it.
+- Lowest scoring (score, label position): ${list(byScore.slice(0, 3))}
+- Highest scoring (score, label position): ${list(byScore.slice(-2).reverse())}
 
 Code adds the closing question${i.question ? ` ("${i.question}")` : ""}, the disclaimer and the data credit after your description, so do NOT write a question, a disclaimer or "not medical advice" yourself.
 
 TIKTOK IS A SEARCH ENGINE: people find these videos by typing what they want to know. So for TikTok:
-- "title": the caption's first line: the search phrase as a plain sentence with the brand and product, then the score, e.g. "Costco Kirkland butter ingredients: ${score}". It must make sense on its own when TikTok cuts the caption off. No question, no jargon.
+- "title": the caption's first line: the search phrase as a plain sentence with the brand and product, then the score, e.g. "Costco Kirkland butter ingredients: ${score}". If the search phrase and the product name use different brand names, use the one in the search phrase. It must make sense on its own when TikTok cuts the caption off. No question, no jargon.
 - "description": ONE line with the key finding in everyday words (a strength and a concern if both exist), in neutral words: no "shocking", "hidden", "toxic" or "clean". No Nutri-Score, NOVA, Green-Score or E-numbers; say "ultra-processed", "added sugar", "artificial colors" instead. Then "Full breakdown: fooddiescanner.com (link in bio)". Never mention tomorrow's video or the next product. 200 characters at most.
 - "hashtags": exactly 4 or 5, one from each bucket that applies: STORE where the product is sold, only if the product name or brand clearly says so (costcofinds, aldifinds, traderjoes, walmartfinds, samsclub, targetfinds); BRAND or product (kirkland, oreo, kerrygold); NICHE topic (readthelabel, ingredientcheck, foodlabel, ultraprocessed); CATEGORY (butter, proteinpowder, snacks). NEVER broad tags such as food, healthyeating, nutrition, nutriscore, openfoodfacts, fyp or foryou.
 
@@ -143,9 +147,33 @@ Keep every line balanced and unbiased: the same standard for every product, no h
 
 export { buildPrompt as buildCopyPrompt };
 
+/** A wrong "X is the top ingredient" anywhere in the copy, or null. */
+export function falseCopyClaim(r: CopyResult, first: string | undefined): string | null {
+  for (const c of [r.tiktok, r.instagram, r.youtube]) {
+    const bad = falseFirstClaim(`${c.title}\n${c.description}`, first);
+    if (bad) return bad;
+  }
+  return null;
+}
+
+/** Removes any wrong claim that is still there after the retry. */
+export function withoutFalseClaims(r: CopyResult, first: string | undefined): CopyResult {
+  const clean = (c: SocialCopy): SocialCopy => ({
+    ...c,
+    title: dropFalseFirst(c.title, first) || "Ingredient label review",
+    description: dropFalseFirst(c.description, first),
+  });
+  return { tiktok: clean(r.tiktok), instagram: clean(r.instagram), youtube: clean(r.youtube) };
+}
+
 export async function createCopy(input: CopyInput): Promise<CopyResult> {
   const question = input.question?.trim();
-  const cta = question ? `${question} Tell me in the comments.` : CTA;
-  const parsed = parseCopy(await generateText(buildPrompt(input)), Boolean(input.offFacts), cta, { disclaimer: "short" });
-  return finishScanCopy(parsed, input);
+  const allergens = (input.allergens ?? []).filter(Boolean);
+  const cta = [question ? `${question} Tell me in the comments.` : CTA, allergens.length ? `Allergens on the label: ${allergens.join(", ")}.` : ""].filter(Boolean).join("\n\n");
+  const first = input.ingredients[0]?.name;
+  const write = async (prompt: string) => parseCopy(await generateText(prompt), Boolean(input.offFacts), cta, { disclaimer: "short" });
+  let parsed = await write(buildPrompt(input));
+  const wrong = falseCopyClaim(parsed, first);
+  if (wrong) parsed = await write(`${buildPrompt(input)}\n\nYour previous draft said "${wrong}", which is false: ${first} is listed first. Rewrite it.`).catch(() => parsed);
+  return finishScanCopy(withoutFalseClaims(parsed, first), input);
 }

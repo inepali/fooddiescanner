@@ -146,12 +146,15 @@ The phone UI follows iOS conventions: system font, grey grouped background, whit
 
 Rating badges stack top to bottom at the bottom-left. The score ring is on screen from the first frame; the real number and arc appear at the time you pick (right away, the default since Dec 2026 because the score is part of the hook; or 10 s, 15 s, 25 s, or the last 10 s, with a "?" until then). Each rating badge (NOVA, Nutri-Score, Green-Score) pops in the moment the narrator says its name; one never spoken appears with the score. The script prompt asks the AI to name each one once. Videos made earlier must be generated again.
 
-## Short videos (25–40 s, Dec 2026)
+## Short videos (15–20 s, Dec 2026)
 
-Views were stalling at ~150 per video, so single-product videos are now short and hook-first (spec: "Fooddie Scanner TikTok growth spec" in the Claude project).
+Views were stalling at ~150 per video. TikTok Studio showed most viewers leaving at 0:01 (3.2 s average on a 49 s video), so single-product videos are now one finding, one verdict, 15–20 s.
 
-- **Script:** 60–100 words (aim 80), up to three best and three worst ingredients, signposts near 0:10 and 0:20. The first sentence names the brand and product and leads with the most surprising true fact; "Every ingredient explained" and "Is this healthy?" openers are refused. It ends on one question plus a short follow line (no "like" ask, no website, no "tomorrow"). The score is still never spoken: the ring shows it.
-- **New script fields:** `onScreenHook` (big text over the first 3 s, 6 words max, no numbers) and `searchPhrase` (what people type into TikTok search). Both can be edited in "Edit lines". The editor shows words and estimated seconds and turns red past 40 s.
+- **Script:** 36–52 words (aim 45): the finding, why it matters, one line for the other side, the verdict, a question and a follow line. Setup openers ("Let's read the label", "I flipped it over") are refused. Drafts with problems go back to the model with a list of fixes; after three tries `finishScript` cuts whole sentences until it fits, so the limit always holds (hand-edited lines are never cut).
+- **Label facts:** `src/lib/label-facts.ts` works out true opening facts in code (number of added sugars, first ingredient, short list) and removes any false "X is the first ingredient" claim from scripts and captions.
+- **Score only:** the NOVA / Nutri-Score / Green-Score cards are no longer burned into scan videos; they stay on the public page. Allergens moved from the voiceover to the captions.
+- **After render changes, redeploy the worker** (`worker/README.md`), or videos keep rendering with the old code.
+- **New script fields:** `onScreenHook` (big text over the first 3 s, 6 words max, no numbers) and `searchPhrase` (what people type into TikTok search). Both can be edited in "Edit lines". The editor shows words and estimated seconds and turns red past 21 s.
 - **Render:** hook text under the score ring for 3 s; a one-line disclaimer under the ring for the last 5 s (the full text is in the YouTube description and the TikTok/Instagram pinned comment); voice normalized to -14 LUFS; uploaded footage stops 1.5 s after the narration. Renders refuse a voiceover over 45 s (`MAX_VIDEO_SECONDS`).
 - **Music bed (optional):** drop licensed tracks in `assets/music` (see its README) and they play quietly under the voice, ducked while it speaks.
 - **Voice:** new "Punchy" delivery (about 10% faster, livelier). "As cloned" is still the default.
