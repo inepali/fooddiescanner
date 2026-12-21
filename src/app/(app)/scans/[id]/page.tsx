@@ -14,6 +14,7 @@ import CategoryPicker from "@/components/CategoryPicker";
 import ScriptSection from "@/components/ScriptSection";
 import { isMock } from "@/lib/mock";
 import { mediaUrl, mediaUrls, type MediaBucket } from "@/lib/storage";
+import { getThumbnail, thumbPhotos } from "@/lib/thumbnail-server";
 import { isRenderStale } from "@/lib/render";
 import type { CopyRow, MediaRow, VoiceoverRow } from "@/lib/db-types";
 import NavBar from "@/components/NavBar";
@@ -88,7 +89,7 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
   const { data: acctData } = await db.from("social_accounts").select("platform, account_name, expires_at");
   const { data: postData } = await db
     .from("social_posts")
-    .select("id, platform, status, permalink, error, privacy, created_at")
+    .select("id, platform, status, permalink, error, privacy, created_at, thumbnail_state")
     .eq("scan_id", id)
     .order("created_at", { ascending: false });
 
@@ -176,6 +177,11 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
   const { data: catRow, error: catError } = await supabase().from("scans").select("category").eq("id", id).maybeSingle();
   const category = catError ? undefined : ((catRow?.category as string | null) ?? null);
 
+  const [thumb, { data: thumbRows }] = await Promise.all([
+    getThumbnail(db, "scans", id),
+    db.from("scan_media").select("id, scan_id, kind, sort_order").eq("scan_id", id).in("kind", ["product_image", "label"]),
+  ]);
+
   const ingredientsPanel = (
     <div className="space-y-6">
       {off && <OffCrossCheck off={off} labelScore={scan.label_score} externalScore={scan.external_score} overall={overall} />}
@@ -231,6 +237,19 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
         }}
         mock={isMock()}
         scoreReveal={parseReveal(settingsData?.score_reveal)}
+        product={{ name: scan.product_name ?? "Product", score: overall }}
+        thumbnail={{
+          ready: thumb.ready,
+          photos: thumbPhotos(thumbRows ?? [], [id]),
+          saved: thumb.thumbnail
+            ? {
+                url: await mediaUrl("images", thumb.thumbnail.path),
+                downloadUrl: await mediaUrl("images", thumb.thumbnail.path, 3600, `${safeName}-thumbnail.jpg`),
+                design: thumb.thumbnail.design,
+              }
+            : null,
+          posted: ((postData ?? []) as StudioPost[]).some((p) => p.platform === "youtube" && p.status === "published"),
+        }}
         autoAdvance={settingsData?.auto_advance === true}
       />
 

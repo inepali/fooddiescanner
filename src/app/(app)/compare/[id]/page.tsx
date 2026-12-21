@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import AppShell from "@/components/AppShell";
 import CompareWorkspace, { type CompareItem } from "@/components/CompareWorkspace";
 import { supabase } from "@/lib/supabase";
-import { getComparison, getThumbnail } from "@/lib/comparisons";
+import { getComparison } from "@/lib/comparisons";
+import { getThumbnail, thumbPhotos } from "@/lib/thumbnail-server";
 import { parseCompareScript, type CompareScript } from "@/lib/compare-script";
 import { coversByScan } from "@/lib/media";
 import { mediaUrl, mediaUrls } from "@/lib/storage";
@@ -21,7 +22,7 @@ export default async function ComparisonPage({ params }: { params: Promise<{ id:
     db.from("scans").select("id, product_name, overall_score").in("id", cmp.scan_ids),
     db.from("scan_media").select("id, scan_id, kind, storage_path, sort_order, source_media_id").in("scan_id", cmp.scan_ids).in("kind", ["product_image", "label", "clip", "product_video"]),
     db.from("jobs").select("id, status, error, created_at, output").eq("comparison_id", id).eq("step", "render").order("created_at", { ascending: false }).limit(1),
-    getThumbnail(db, id),
+    getThumbnail(db, "comparisons", id),
     db.from("social_posts").select("id").eq("comparison_id", id).eq("platform", "youtube").eq("status", "published").limit(1),
   ]);
   const rows = media ?? [];
@@ -39,15 +40,6 @@ export default async function ComparisonPage({ params }: { params: Promise<{ id:
       videos: mine.filter((m) => (m.kind === "clip" && !m.source_media_id) || m.kind === "product_video").length,
       photos: mine.filter((m) => m.kind === "product_image").length,
     };
-  });
-
-  // Photos to choose from in the thumbnail maker: product photos first, then the label.
-  const thumbPhotos = cmp.scan_ids.map((sid) => {
-    const of = (kind: string) => rows.filter((m) => m.scan_id === sid && m.kind === kind).sort((a, b) => a.sort_order - b.sort_order);
-    return [
-      ...of("product_image").map((m, i) => ({ id: m.id as string, label: `Product photo ${i + 1}` })),
-      ...of("label").map((m, i) => ({ id: m.id as string, label: i ? `Label photo ${i + 1}` : "Label photo" })),
-    ];
   });
 
   let script: CompareScript | null = null;
@@ -85,7 +77,7 @@ export default async function ComparisonPage({ params }: { params: Promise<{ id:
         renderError={renderError}
         thumbnail={{
           ready: thumb.ready,
-          photos: thumbPhotos,
+          photos: thumbPhotos(rows, cmp.scan_ids),
           saved: thumb.thumbnail
             ? {
                 url: await mediaUrl("images", thumb.thumbnail.path),

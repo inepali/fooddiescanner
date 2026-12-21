@@ -1,13 +1,20 @@
-// YouTube thumbnail of a comparison video: the design (what is saved and edited) and the headline fitting.
+// YouTube thumbnail of a comparison (1280x720) or of a scan's Short (1080x1920, "tall"): the design (what is saved and edited) and the headline fitting.
 // Used by the browser and the server. Drawing is in thumbnail-draw.ts, the AI ideas in thumbnail-ideas.ts.
 
 export const THUMB_W = 1280;
 export const THUMB_H = 720;
+/** Shorts thumbnails are vertical. */
+export const TALL_W = 1080;
+export const TALL_H = 1920;
 /** YouTube takes up to 50 MB, but a 1280x720 JPEG is far below this. */
 export const THUMB_MAX_BYTES = 2 * 1024 * 1024;
 
 export const THUMB_LAYOUTS = { versus: "Versus", lineup: "Line-up", spotlight: "Spotlight" } as const;
-export type ThumbLayout = keyof typeof THUMB_LAYOUTS;
+export const TALL_LAYOUTS = { photo: "Full photo", card: "Card", score: "Big score" } as const;
+export type TallLayout = keyof typeof TALL_LAYOUTS;
+export type ThumbLayout = keyof typeof THUMB_LAYOUTS | TallLayout;
+export const layoutsFor = (tall: boolean): Partial<Record<ThumbLayout, string>> => (tall ? TALL_LAYOUTS : THUMB_LAYOUTS);
+export const isTall = (l: ThumbLayout): l is TallLayout => Object.hasOwn(TALL_LAYOUTS, l);
 
 export const THUMB_PALETTES = {
   punch: { label: "Yellow", bg: ["#ffd60a", "#ff9f0a"], text: "#111111", mark: "#d70015", markText: "#ffffff" },
@@ -49,14 +56,14 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const wordKey = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 /** A design from the database or the browser, with every field made safe. */
-export function parseDesign(raw: unknown, productCount: number): ThumbDesign {
+export function parseDesign(raw: unknown, productCount: number, tall = false): ThumbDesign {
   const o = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const photos = Array.isArray(o.photos) ? o.photos : [];
   return {
-    layout: isKey(THUMB_LAYOUTS, o.layout) ? o.layout : "versus",
+    layout: tall ? (isKey(TALL_LAYOUTS, o.layout) ? o.layout : "card") : isKey(THUMB_LAYOUTS, o.layout) ? o.layout : "versus",
     palette: isKey(THUMB_PALETTES, o.palette) ? o.palette : "punch",
-    scores: isKey(THUMB_SCORES, o.scores) ? o.scores : "mystery",
-    headline: typeof o.headline === "string" ? o.headline.replace(/\s+/g, " ").slice(0, HEADLINE_MAX) : "WHICH ONE WINS?",
+    scores: isKey(THUMB_SCORES, o.scores) ? o.scores : tall ? "shown" : "mystery",
+    headline: typeof o.headline === "string" ? o.headline.replace(/\s+/g, " ").slice(0, HEADLINE_MAX) : tall ? "WHAT'S REALLY IN IT?" : "WHICH ONE WINS?",
     highlight: typeof o.highlight === "string" ? o.highlight.trim().slice(0, HEADLINE_MAX) : "",
     spotlight: Math.round(clamp(o.spotlight, 1, productCount, 1)),
     photos: Array.from({ length: productCount }, (_, i) => {

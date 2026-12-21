@@ -8,10 +8,12 @@ import { drawThumbnail, loadThumbFont, ownPicture, toJpeg } from "@/lib/thumbnai
 import {
   HEADLINE_MAX,
   THUMB_H,
-  THUMB_LAYOUTS,
+  TALL_H,
+  TALL_W,
   THUMB_PALETTES,
   THUMB_SCORES,
   THUMB_W,
+  layoutsFor,
   wordKey,
   type ThumbDesign,
   type ThumbIdea,
@@ -22,23 +24,28 @@ import {
 } from "@/lib/thumbnail";
 
 export type ThumbnailProps = {
-  /** False until migration 0030 has been run. */
+  /** False until migration 0030 (comparisons) or 0031 (scans) has been run. */
   ready: boolean;
   photos: ThumbPhotos;
   saved: { url: string; downloadUrl: string; design: unknown } | null;
   posted: boolean;
 };
-type Props = ThumbnailProps & { id: string; items: { n: number; name: string; score: number | null }[]; ranking: number[]; disabled: boolean };
+type Props = ThumbnailProps & {
+  /** The owner's API address: /api/comparisons/<id> or /api/scans/<id>. */
+  base: string;
+  /** Vertical, for a Short of one product. */
+  tall?: boolean;
+  items: { n: number; name: string; score: number | null }[]; ranking: number[]; disabled: boolean };
 
 const chip = (on: boolean) => `rounded-lg border px-3 py-1.5 text-sm ${on ? "border-accent bg-accent-soft font-semibold text-accent" : "text-neutral-700"}`;
 
-/** YouTube thumbnail for the landscape video: AI ideas, your photos, live preview; or your own picture. */
-export default function ThumbnailMaker({ id, items, ranking, disabled, ready, photos, saved, posted }: Props) {
+/** YouTube thumbnail for a landscape comparison or a vertical Short: AI ideas, your photos, live preview; or your own picture. */
+export default function ThumbnailMaker({ base, tall = false, items, ranking, disabled, ready, photos, saved, posted }: Props) {
   const router = useRouter();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const images = useRef(new Map<string, HTMLImageElement>());
   const [loaded, setLoaded] = useState(0); // bumps when a photo or the font arrives, to redraw
-  const [design, setDesign] = useState<ThumbDesign>(() => startDesign(saved?.design, photos, ranking));
+  const [design, setDesign] = useState<ThumbDesign>(() => startDesign(saved?.design, photos, ranking, tall));
   const [savedDesign, setSavedDesign] = useState<string | null>(saved?.design ? JSON.stringify(design) : null);
   const untouched = useRef(JSON.stringify(design));
   const [ideas, setIdeas] = useState<ThumbIdea[]>([]);
@@ -66,9 +73,9 @@ export default function ThumbnailMaker({ id, items, ranking, disabled, ready, ph
         images.current.delete(mediaId);
         setError("A product photo couldn't be loaded. Reload the page to try again.");
       };
-      img.src = photoUrl(id, mediaId);
+      img.src = photoUrl(base, mediaId);
     }
-  }, [wanted, id]);
+  }, [wanted, base]);
   useEffect(() => {
     const ctx = canvasRef.current?.getContext("2d");
     if (!ctx) return;
@@ -83,7 +90,7 @@ export default function ThumbnailMaker({ id, items, ranking, disabled, ready, ph
   }, [design, items, loaded, own]);
 
   // "Generate social copy" saved one while this was open: show it, unless you have already changed things here.
-  const incoming = saved?.design ? JSON.stringify(startDesign(saved.design, photos, ranking)) : null;
+  const incoming = saved?.design ? JSON.stringify(startDesign(saved.design, photos, ranking, tall)) : null;
   useEffect(() => {
     if (!incoming) return;
     const before = untouched.current; // read now: the updater below runs after the ref has moved on
@@ -111,7 +118,7 @@ export default function ThumbnailMaker({ id, items, ranking, disabled, ready, ph
     }
   };
   const upload = async (file: Blob, d: ThumbDesign | null) => {
-    await saveThumbnail(id, file, d);
+    await saveThumbnail(base, file, d);
     setSavedDesign(d ? JSON.stringify(d) : null);
     setOwn(!d);
     router.refresh();
@@ -120,32 +127,34 @@ export default function ThumbnailMaker({ id, items, ranking, disabled, ready, ph
 
   const btn = "rounded-xl bg-accent px-4 py-2.5 font-semibold text-white disabled:opacity-40";
   const btn2 = "rounded-xl border px-4 py-2.5 text-center font-medium text-neutral-700 disabled:opacity-40";
+  const frame = tall ? "mx-auto block aspect-[9/16] w-full max-w-60 rounded-xl" : "aspect-video w-full rounded-xl";
   const shown = design.layout === "spotlight" ? design.spotlight : null;
 
   return (
     <section className="space-y-3 border-t pt-3" aria-label="YouTube thumbnail">
       <h3 className="font-semibold">Thumbnail</h3>
-      <p className="text-sm text-neutral-500">Made with the copy, for the landscape video. The AI suggests the words and the look; the pictures are your own product photos.</p>
-      {!ready && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">Run migration 0030_comparison_thumbnail.sql in Supabase to save thumbnails.</p>}
+      <p className="text-sm text-neutral-500">Made with the copy, for {tall ? "the Short. It shows on your channel page and in search; in the feed people see the video itself" : "the landscape video"}. The AI suggests the words and the look; the
+        pictures are your own product photos.</p>
+      {!ready && <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-800">Run migration {tall ? "0031_scan_thumbnail.sql" : "0030_comparison_thumbnail.sql"} in Supabase to save thumbnails.</p>}
 
       {own && saved ? (
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={saved.url} alt="Your uploaded thumbnail" className="aspect-video w-full rounded-xl object-cover" />
+          <img src={saved.url} alt="Your uploaded thumbnail" className={`${frame} object-cover`} />
           <button type="button" className={btn2} onClick={() => setOwn(false)}>
             Design one here instead
           </button>
         </>
       ) : (
         <>
-          <canvas ref={canvasRef} width={THUMB_W} height={THUMB_H} className="aspect-video w-full rounded-xl bg-neutral-100" role="img" aria-label={`Thumbnail preview: ${design.headline}`} />
+          <canvas ref={canvasRef} width={tall ? TALL_W : THUMB_W} height={tall ? TALL_H : THUMB_H} className={`${frame} bg-neutral-100`} role="img" aria-label={`Thumbnail preview: ${design.headline}`} />
           <button
             type="button"
             className={btn}
             disabled={busy !== null}
             onClick={() =>
               run("ideas", async () => {
-                const next = await fetchIdeas(id);
+                const next = await fetchIdeas(base);
                 setIdeas(next);
                 set(next[0]);
                 return null;
@@ -176,9 +185,9 @@ export default function ThumbnailMaker({ id, items, ranking, disabled, ready, ph
             ))}
           </Group>
           <Group label="Layout">
-            {(Object.keys(THUMB_LAYOUTS) as ThumbLayout[]).map((k) => (
+            {(Object.entries(layoutsFor(tall)) as [ThumbLayout, string][]).map(([k, label]) => (
               <button key={k} type="button" className={chip(design.layout === k)} onClick={() => set({ layout: k })}>
-                {THUMB_LAYOUTS[k]}
+                {label}
               </button>
             ))}
           </Group>
@@ -195,7 +204,7 @@ export default function ThumbnailMaker({ id, items, ranking, disabled, ready, ph
               <span className="text-neutral-500">Scores</span>
               <select value={design.scores} onChange={(e) => set({ scores: e.target.value as ThumbScores })} className="mt-1 w-full rounded-lg border px-3 py-2">
                 {Object.entries(THUMB_SCORES).map(([k, label]) => (
-                  <option key={k} value={k}>{label}</option>
+                  <option key={k} value={k}>{tall && k === "mystery" ? "“?”" : label}</option>
                 ))}
               </select>
             </label>
@@ -270,7 +279,7 @@ export default function ThumbnailMaker({ id, items, ranking, disabled, ready, ph
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = "";
-              if (file) void run("own", async () => upload(await ownPicture(file), null));
+              if (file) void run("own", async () => upload(await ownPicture(file, tall), null));
             }}
           />
         </label>
@@ -281,7 +290,9 @@ export default function ThumbnailMaker({ id, items, ranking, disabled, ready, ph
             disabled={busy !== null}
             onClick={() =>
               run("youtube", async () => {
-                await readJson(await fetch(`/api/comparisons/${id}/thumbnail/youtube`, { method: "POST" }));
+                const r = await readJson<{ waiting?: boolean; error?: string }>(await fetch(`${base}/thumbnail/youtube`, { method: "POST" }));
+                router.refresh();
+                if (r.waiting) return "YouTube is still processing the Short. The thumbnail is sent when it's done; keep this page open or come back later.";
                 return "The posted video has the saved thumbnail now. YouTube can take a few minutes to show it.";
               })
             }
@@ -290,7 +301,7 @@ export default function ThumbnailMaker({ id, items, ranking, disabled, ready, ph
           </button>
         )}
       </div>
-      <p className="text-xs text-neutral-500">To edit in Canva or another photo tool: download it, change it there, then “Upload my own”. It is cropped to 1280×720.</p>
+      <p className="text-xs text-neutral-500">To edit in Canva or another photo tool: download it, change it there, then “Upload my own”. It is cropped to {tall ? "1080×1920" : "1280×720"}.</p>
       {note && <p className="text-sm text-green-700">{note}</p>}
       {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
     </section>

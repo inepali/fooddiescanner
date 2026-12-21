@@ -1,7 +1,7 @@
 import { BAND_HEX, bandFor } from "./scoring";
-import { THUMB_H as H, THUMB_PALETTES, THUMB_W as W, fitHeadline, wordKey, type ThumbDesign, type ThumbPhoto } from "./thumbnail";
+import { TALL_H, TALL_W, THUMB_H as H, THUMB_PALETTES, THUMB_W as W, fitHeadline, isTall, wordKey, type ThumbDesign, type ThumbPhoto } from "./thumbnail";
 
-// Draws a thumbnail design on a 1280x720 canvas (browser only).
+// Draws a thumbnail design on a 1280x720 or, for Shorts, 1080x1920 canvas (browser only).
 
 export type DrawProduct = { name: string; score: number | null; image: HTMLImageElement | null };
 type Ctx = CanvasRenderingContext2D;
@@ -49,27 +49,28 @@ function measure(ctx: Ctx) {
   };
 }
 
-function burst(ctx: Ctx, colors: readonly string[], cx: number, cy: number) {
-  const g = ctx.createRadialGradient(cx, cy, 40, cx, cy, W * 0.8);
+function burst(ctx: Ctx, colors: readonly string[], cx: number, cy: number, w = W, h = H) {
+  const far = Math.max(w, h);
+  const g = ctx.createRadialGradient(cx, cy, 40, cx, cy, far * 0.8);
   g.addColorStop(0, colors[0]);
   g.addColorStop(1, colors[1]);
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, W, H);
+  ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = "rgba(255,255,255,0.10)";
   const rays = 18;
   for (let i = 0; i < rays; i++) {
     const a = (i / rays) * Math.PI * 2;
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.lineTo(cx + Math.cos(a) * W * 1.5, cy + Math.sin(a) * W * 1.5);
-    ctx.lineTo(cx + Math.cos(a + Math.PI / rays) * W * 1.5, cy + Math.sin(a + Math.PI / rays) * W * 1.5);
+    ctx.lineTo(cx + Math.cos(a) * far * 1.5, cy + Math.sin(a) * far * 1.5);
+    ctx.lineTo(cx + Math.cos(a + Math.PI / rays) * far * 1.5, cy + Math.sin(a + Math.PI / rays) * far * 1.5);
     ctx.fill();
   }
 }
 
-function headline(ctx: Ctx, d: ThumbDesign, box: Box & { maxLines: number; align: "left" | "center" }) {
+function headline(ctx: Ctx, d: ThumbDesign, box: Box & { maxLines: number; align: "left" | "center"; maxSize?: number }) {
   const pal = THUMB_PALETTES[d.palette];
-  const f = fitHeadline(d.headline.toUpperCase(), measure(ctx), { width: box.w, height: box.h, maxLines: box.maxLines, maxSize: 230, lineHeight: LINE });
+  const f = fitHeadline(d.headline.toUpperCase(), measure(ctx), { width: box.w, height: box.h, maxLines: box.maxLines, maxSize: box.maxSize ?? 230, lineHeight: LINE });
   if (!f.size) return;
   ctx.font = font(f.size);
   ctx.textAlign = "left";
@@ -99,7 +100,7 @@ function headline(ctx: Ctx, d: ThumbDesign, box: Box & { maxLines: number; align
 }
 
 function badge(ctx: Ctx, d: ThumbDesign, score: number | null, cx: number, cy: number, r: number) {
-  if (d.scores === "hidden" || (d.scores === "shown" && score === null)) return;
+  if (r <= 0 || d.scores === "hidden" || (d.scores === "shown" && score === null)) return;
   const shown = d.scores === "shown" && score !== null;
   ctx.save();
   ctx.shadowColor = "rgba(0,0,0,0.45)";
@@ -234,12 +235,47 @@ function spotlight(ctx: Ctx, d: ThumbDesign, products: DrawProduct[]) {
   headline(ctx, d, { x: 48, y: 24, w: textW, h: y - 60, maxLines: 3, align: "left" });
 }
 
+// ---- Tall (Shorts): one product. Nothing important in the bottom 200 px, where YouTube writes the title and views. ----
+
+function tallPhoto(ctx: Ctx, d: ThumbDesign, p: DrawProduct) {
+  const pal = THUMB_PALETTES[d.palette];
+  const band = d.headline.trim() ? 640 : 0;
+  photo(ctx, p, d.photos[0], { x: 0, y: band, w: TALL_W, h: TALL_H - band });
+  if (band) {
+    const g = ctx.createLinearGradient(0, 0, TALL_W, band);
+    g.addColorStop(0, pal.bg[0]);
+    g.addColorStop(1, pal.bg[1]);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, TALL_W, band);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, band - 8, TALL_W, 16);
+    headline(ctx, d, { x: 60, y: 70, w: TALL_W - 120, h: band - 120, maxLines: 3, maxSize: 330, align: "center" });
+  }
+  badge(ctx, d, p.score, TALL_W - 230, 1490, 180);
+}
+
+function tallCard(ctx: Ctx, d: ThumbDesign, p: DrawProduct) {
+  burst(ctx, THUMB_PALETTES[d.palette].bg, TALL_W / 2, 1200, TALL_W, TALL_H);
+  const top = d.headline.trim() ? 760 : 400;
+  card(ctx, d, p, d.photos[0], { x: 160, y: top, w: 800, h: 960 }, 0.04, 175);
+  headline(ctx, d, { x: 60, y: 90, w: TALL_W - 120, h: 530, maxLines: 3, maxSize: 330, align: "center" });
+}
+
+function tallScore(ctx: Ctx, d: ThumbDesign, p: DrawProduct) {
+  if (d.scores === "hidden" || (d.scores === "shown" && p.score === null)) return tallCard(ctx, d, p);
+  burst(ctx, THUMB_PALETTES[d.palette].bg, 340, 900, TALL_W, TALL_H);
+  card(ctx, d, p, d.photos[0], { x: 390, y: 930, w: 620, h: 780 }, 0.05, 0);
+  badge(ctx, d, p.score, 345, 880, 285);
+  headline(ctx, d, { x: 60, y: 90, w: TALL_W - 120, h: 460, maxLines: 2, maxSize: 330, align: "center" });
+}
+
 export function drawThumbnail(ctx: Ctx, d: ThumbDesign, products: DrawProduct[]) {
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, W, H);
+  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   ctx.imageSmoothingQuality = "high";
-  ({ versus, lineup, spotlight })[d.layout](ctx, d, products);
+  if (isTall(d.layout)) ({ photo: tallPhoto, card: tallCard, score: tallScore })[d.layout](ctx, d, products[0]);
+  else ({ versus, lineup, spotlight })[d.layout](ctx, d, products);
   ctx.restore();
 }
 
@@ -248,20 +284,22 @@ export function toJpeg(canvas: HTMLCanvasElement): Promise<Blob> {
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Couldn't make the picture."))), "image/jpeg", 0.92));
 }
 
-/** Your own picture (from Canva, Photoshop, an AI tool...), cropped to 1280x720. */
-export async function ownPicture(file: File): Promise<Blob> {
+/** Your own picture (from Canva, Photoshop, an AI tool...), cropped to the thumbnail size. */
+export async function ownPicture(file: File, tall: boolean): Promise<Blob> {
   const bmp = await createImageBitmap(file).catch(() => {
     throw new Error("That picture couldn't be opened. Use a JPEG, PNG or WebP.");
   });
   const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
+  const w = tall ? TALL_W : W;
+  const h = tall ? TALL_H : H;
+  canvas.width = w;
+  canvas.height = h;
   const ctx = canvas.getContext("2d")!;
   ctx.imageSmoothingQuality = "high";
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, W, H);
-  const s = Math.max(W / bmp.width, H / bmp.height);
-  ctx.drawImage(bmp, (W - bmp.width * s) / 2, (H - bmp.height * s) / 2, bmp.width * s, bmp.height * s);
+  ctx.fillRect(0, 0, w, h);
+  const s = Math.max(w / bmp.width, h / bmp.height);
+  ctx.drawImage(bmp, (w - bmp.width * s) / 2, (h - bmp.height * s) / 2, bmp.width * s, bmp.height * s);
   bmp.close();
   return toJpeg(canvas);
 }

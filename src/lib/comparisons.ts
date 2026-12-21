@@ -27,15 +27,6 @@ export async function getComparison(db: SupabaseClient, id: string): Promise<Com
   return (data as ComparisonRow | null) ?? null;
 }
 
-export type SavedThumbnail = { path: string; design: unknown };
-
-/** The saved YouTube thumbnail. Read on its own, so comparisons keep working before migration 0030 has been run. */
-export async function getThumbnail(db: SupabaseClient, id: string): Promise<{ thumbnail: SavedThumbnail | null; ready: boolean }> {
-  const { data, error } = await db.from("comparisons").select("thumbnail_path, thumbnail_design").eq("id", id).maybeSingle();
-  if (error) return { thumbnail: null, ready: false };
-  return { thumbnail: data?.thumbnail_path ? { path: data.thumbnail_path as string, design: data.thumbnail_design ?? null } : null, ready: true };
-}
-
 /** The facts the script is written from, in the comparison's product order. Throws if a scan is missing or not analyzed. */
 export async function loadCompareProducts(db: SupabaseClient, scanIds: string[]): Promise<CompareProduct[]> {
   const [{ data: scans }, { data: ings }] = await Promise.all([

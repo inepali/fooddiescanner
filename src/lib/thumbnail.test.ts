@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fitHeadline, parseDesign } from "./thumbnail.ts";
 import { parseIdeas } from "./thumbnail-ideas.ts";
-import { youtubeThumbnailError } from "./social-platforms.ts";
+import { mapYoutubeProcessing, youtubeThumbnailError } from "./social-platforms.ts";
 
 const measure = (s: string) => s.length * 50; // 50 px per letter at 100px
 const box = { width: 1000, height: 400, maxLines: 3, maxSize: 300, lineHeight: 1 };
@@ -46,4 +46,24 @@ test("YouTube thumbnail errors say what to do", () => {
   assert.match(youtubeThumbnailError(403, "forbidden"), /youtube\.com\/verify/);
   assert.match(youtubeThumbnailError(429, "x"), /later/);
   assert.match(youtubeThumbnailError(400, "bad image"), /bad image/);
+});
+
+test("scan designs use the vertical layouts and show the score", () => {
+  assert.equal(parseDesign({ layout: "versus" }, 1, true).layout, "card");
+  assert.equal(parseDesign({ layout: "score" }, 1, true).layout, "score");
+  assert.equal(parseDesign({ layout: "score" }, 2).layout, "versus");
+  assert.equal(parseDesign(null, 1, true).scores, "shown");
+  assert.equal(parseIdeas('{"ideas":[{"headline":"Sugar is #1","layout":"photo"}]}', 1, true)[0].layout, "photo");
+});
+
+test("a Short gets its thumbnail only once YouTube has processed it", () => {
+  const v = (processingStatus?: string, uploadStatus = "uploaded") => mapYoutubeProcessing({ items: [{ processingDetails: processingStatus ? { processingStatus } : undefined, status: { uploadStatus } }] });
+  assert.equal(v("processing"), "processing");
+  assert.equal(v("processing", "processed"), "processing");
+  assert.equal(v("succeeded", "processed"), "ready");
+  assert.equal(v(undefined, "processed"), "ready");
+  assert.equal(v(undefined), "processing");
+  assert.equal(v("terminated"), "failed");
+  assert.equal(v("succeeded", "rejected"), "failed");
+  assert.equal(mapYoutubeProcessing({ items: [] }), "gone");
 });
