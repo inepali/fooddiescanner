@@ -479,4 +479,29 @@ export async function youtubeUpload(token: string, video: Buffer, meta: ReturnTy
   return body.id;
 }
 
+/** What went wrong with a thumbnail, and what to do about it. */
+export function youtubeThumbnailError(status: number, message: string): string {
+  if (status === 403) return `YouTube refused the thumbnail (${message}). Custom thumbnails need a phone-verified channel: check youtube.com/verify, then press "Send thumbnail to YouTube".`;
+  if (status === 429) return "YouTube says too many thumbnails were uploaded recently. Try again later.";
+  return `YouTube thumbnail upload failed (${status}): ${message}`;
+}
+
+/** Sets a video's custom thumbnail (JPEG). Covered by the youtube.upload scope the app already asks for. */
+export async function youtubeSetThumbnail(token: string, videoId: string, jpeg: Buffer): Promise<void> {
+  const res = await fetch(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?uploadType=media&videoId=${encodeURIComponent(videoId)}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "image/jpeg", "Content-Length": String(jpeg.length) },
+    body: new Uint8Array(jpeg),
+  });
+  if (res.ok) return;
+  const text = await res.text();
+  let message = text.slice(0, 200);
+  try {
+    message = apiMessage(JSON.parse(text) as Record<string, unknown>) || message;
+  } catch {
+    // not JSON
+  }
+  throw new Error(youtubeThumbnailError(res.status, message));
+}
+
 export const youtubeUrl = (videoId: string) => `https://www.youtube.com/shorts/${videoId}`;

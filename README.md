@@ -183,3 +183,9 @@ Needs migration `0023_comparisons.sql`. With `RENDER_WORKER_URL` set, the render
 ## Post a comparison to YouTube
 
 Comparison page → Social copy → YouTube card → **Post to YouTube**. It uploads the **Landscape (1920×1080)** cut as a regular YouTube video (no `#Shorts`), so render Landscape first. Scan videos keep posting as Shorts. Needs migration `0026_comparison_posts.sql`. Hashtags now sit on their own line just above the disclaimer in every caption (Copy all and Post now).
+
+## YouTube thumbnail (comparison videos)
+
+Comparison page → Social copy: **Generate social copy** also makes and saves a thumbnail (unless one is already saved) and shows it in the YouTube card, where you can edit it. **Get 3 AI ideas** writes three headlines from the script, each with a layout (Versus, Line-up, Spotlight) and colour; everything can be changed by hand with a live preview. Pictures are the scans' own photos (no AI-made packaging), drawn in the browser at 1280×720, so only the ideas use AI credits. **Save thumbnail** stores a JPEG in the R2 images bucket; **Post to YouTube** then sets it on the video. If YouTube refuses it, the video is still posted: fix the cause (custom thumbnails need a phone-verified channel, youtube.com/verify) and press **Send thumbnail to YouTube**. **Upload my own** takes a picture made in Canva or any other tool.
+
+Needs migration `0030_comparison_thumbnail.sql`. No new keys and no need to reconnect YouTube. Headline font: Anton (SIL Open Font License, `public/fonts`).
