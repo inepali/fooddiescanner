@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { HttpError } from "./http";
+import { getThumbnail } from "./thumbnail-server";
 import { deleteMedia, type MediaBucket } from "./storage";
 
 const BUSY_WINDOW_MS = 10 * 60 * 1000;
@@ -34,6 +35,8 @@ export async function deleteScan(db: SupabaseClient, id: string): Promise<{ file
   for (const t of takes ?? []) add("videos", t.audio_path);
   const { data: posts } = await db.from("social_posts").select("video_path").eq("scan_id", id);
   for (const p of posts ?? []) add("videos", p.video_path);
+
+  add("images", (await getThumbnail(db, "scans", id)).thumbnail?.path);
 
   // Rows first: a leftover file is harmless, a row pointing at a missing file is not.
   const { error } = await db.from("scans").delete().eq("id", id);

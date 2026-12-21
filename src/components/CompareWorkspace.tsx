@@ -353,7 +353,7 @@ export default function CompareWorkspace(p: Props) {
               const thumb =
                 p.thumbnail.saved || !p.thumbnail.ready
                   ? null
-                  : makeThumbnail(p.id, p.items, p.thumbnail.photos, p.script!.verdict.ranking).catch(
+                  : makeThumbnail(`/api/comparisons/${p.id}`, p.items, p.thumbnail.photos, p.script!.verdict.ranking).catch(
                       (e) => `The thumbnail wasn't made: ${e instanceof Error ? e.message : "something went wrong."}`,
                     );
               await send(`/api/comparisons/${p.id}/copy`, {});
@@ -368,7 +368,7 @@ export default function CompareWorkspace(p: Props) {
             {(["tiktok", "instagram", "youtube"] as const).map((pl) => (
               <CopyCard key={pl} id={p.id} platform={pl} copy={p.socialCopy![pl]} disabled={busy !== null} hasLandscape={Boolean(p.landscapeUrl)} hasThumbnail={Boolean(p.thumbnail.saved)}>
                 {pl === "youtube" && p.script && (
-                  <ThumbnailMaker id={p.id} items={p.items} ranking={p.script.verdict.ranking} disabled={busy !== null} {...p.thumbnail} />
+                  <ThumbnailMaker base={`/api/comparisons/${p.id}`} items={p.items} ranking={p.script.verdict.ranking} disabled={busy !== null} {...p.thumbnail} />
                 )}
               </CopyCard>
             ))}

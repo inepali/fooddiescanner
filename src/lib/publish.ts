@@ -2,7 +2,7 @@ import { supabase } from "@/lib/supabase";
 import { HttpError } from "@/lib/http";
 import { getMedia, mediaUrl } from "@/lib/storage";
 import { liveToken } from "@/lib/social-accounts";
-import { getThumbnail } from "@/lib/comparisons";
+import { getThumbnail } from "@/lib/thumbnail-server";
 import { withPublicLink } from "@/lib/public-link";
 import { withDisclaimer, withPlatformDisclaimer } from "@/lib/disclaimer";
 import { SITE_URL } from "@/lib/site";
@@ -12,6 +12,7 @@ import {
   type Platform,
   type YouTubePrivacy,
   youtubeMetadata,
+  youtubeProcessing,
   youtubeSetThumbnail,
   youtubeUpload,
   youtubeUrl,
@@ -22,7 +23,7 @@ import {
 } from "@/lib/social-platforms";
 
 export type PublishOptions = { privacy?: string | null; again?: boolean; coverSeconds?: number | null };
-export type PublishedRow = { id: string; status: "processing" | "published" | "failed"; platform: Platform; permalink: string | null };
+export type PublishedRow = { id: string; status: "processing" | "published" | "failed"; platform: Platform; permalink: string | null; thumbnail_state?: "waiting" | "set" | "failed" | null };
 
 // Sends a scan's final video and saved copy to a connected account ("Post now").
 // TikTok and YouTube: upload the file. Instagram: gives it a short-lived link to fetch the Reel from.
@@ -99,6 +100,8 @@ export async function publishScan(id: string, platform: Platform, opts: PublishO
     remoteId = await instagramCreateReel(token, externalId, url, caption);
   }
 
+  // The Short's thumbnail follows once YouTube has processed it (sendScanThumbnail, asked by the scan page).
+  const waiting = platform === "youtube" && (await getThumbnail(db, "scans", id)).thumbnail !== null;
   const { data: row, error } = await db
     .from("social_posts")
     .insert({
@@ -110,11 +113,12 @@ export async function publishScan(id: string, platform: Platform, opts: PublishO
       caption,
       // YouTube finishes the upload before answering; the others are checked afterwards.
       ...(platform === "youtube" ? { status: "published", permalink } : {}),
+      ...(waiting ? { thumbnail_state: "waiting" } : {}),
     })
-    .select("id, status, platform, permalink")
+    .select(waiting ? "id, status, platform, permalink, thumbnail_state" : "id, status, platform, permalink")
     .single();
   if (error) throw new Error(error.message);
-  return row as PublishedRow;
+  return row as unknown as PublishedRow;
 }
 
 /**
@@ -177,7 +181,7 @@ export async function publishComparisonYouTube(
   if (error) throw new Error(error.message);
 
   // The video is up and recorded by now, so a thumbnail problem is reported but never fails the post.
-  const { thumbnail } = await getThumbnail(db, id);
+  const { thumbnail } = await getThumbnail(db, "comparisons", id);
   if (!thumbnail) return { ...(row as PublishedRow), thumbnail: "none" };
   try {
     await youtubeSetThumbnail(token, remoteId, await getMedia("images", thumbnail.path));
@@ -190,7 +194,7 @@ export async function publishComparisonYouTube(
 /** Sends the saved thumbnail to the comparison's latest YouTube post, without uploading the video again. */
 export async function sendComparisonThumbnail(id: string): Promise<void> {
   const db = supabase();
-  const { thumbnail } = await getThumbnail(db, id);
+  const { thumbnail } = await getThumbnail(db, "comparisons", id);
   if (!thumbnail) throw new HttpError("Save a thumbnail first.");
   const { data: post } = await db
     .from("social_posts")
@@ -204,4 +208,46 @@ export async function sendComparisonThumbnail(id: string): Promise<void> {
   if (!post?.remote_id) throw new HttpError("Post the video to YouTube first.");
   const { token } = await liveToken("youtube");
   await youtubeSetThumbnail(token, post.remote_id as string, await getMedia("images", thumbnail.path));
+}
+
+/**
+ * Sends the saved thumbnail to the scan's latest Short. YouTube ignores it until the Short is processed,
+ * so until then this only answers { waiting: true } and the scan page asks again.
+ */
+export async function sendScanThumbnail(id: string): Promise<{ waiting: boolean }> {
+  const db = supabase();
+  const { thumbnail } = await getThumbnail(db, "scans", id);
+  if (!thumbnail) throw new HttpError("Save a thumbnail first.");
+  const { data: post } = await db
+    .from("social_posts")
+    .select("id, remote_id")
+    .eq("scan_id", id)
+    .eq("platform", "youtube")
+    .eq("status", "published")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!post?.remote_id) throw new HttpError("Post the video to YouTube first.");
+  const mark = (thumbnail_state: "waiting" | "set" | "failed") =>
+    db.from("social_posts").update({ thumbnail_state, updated_at: new Date().toISOString() }).eq("id", post.id);
+
+  const { token } = await liveToken("youtube");
+  // A failed check throws without changing the state, so the page simply tries again.
+  const state = await youtubeProcessing(token, post.remote_id as string);
+  if (state === "processing") {
+    await mark("waiting");
+    return { waiting: true };
+  }
+  if (state !== "ready") {
+    await mark("failed");
+    throw new HttpError(state === "gone" ? "That Short isn't on YouTube any more." : "YouTube couldn't process that Short, so it has no thumbnail.", 409);
+  }
+  try {
+    await youtubeSetThumbnail(token, post.remote_id as string, await getMedia("images", thumbnail.path));
+  } catch (e) {
+    await mark("failed");
+    throw e;
+  }
+  await mark("set");
+  return { waiting: false };
 }

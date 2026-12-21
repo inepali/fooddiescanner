@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import AppNav from "./AppNav";
 import PostScheduler from "./PostScheduler";
+import ThumbnailMaker, { type ThumbnailProps } from "./ThumbnailMaker";
+import { makeThumbnail } from "@/lib/thumbnail-auto";
 import { useRouter } from "next/navigation";
 import { DEFAULT_DELIVERY, DELIVERIES, type Delivery } from "@/lib/delivery";
 import { withPublicLink } from "@/lib/public-link";
@@ -53,6 +55,8 @@ export type StudioPost = {
   permalink: string | null;
   error: string | null;
   privacy: string | null;
+  /** YouTube: the thumbnail is sent once the Short is processed. */
+  thumbnail_state?: "waiting" | "set" | "failed" | null;
 };
 
 export type StudioSocial = {
@@ -86,6 +90,8 @@ export type StudioProps = {
   /** The "Auto-advance steps" switch. */
   autoAdvance: boolean;
   mock: boolean;
+  product: { name: string; score: number };
+  thumbnail: ThumbnailProps;
 };
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -126,6 +132,8 @@ const TABS: { id: TabId; label: string }[] = [
 const btn =
   "rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40";
 const card = "space-y-3 rounded-2xl bg-white p-4";
+
+const ONE = [1];
 
 export default function ScanWorkspace(props: StudioProps) {
   const { ingredients, scriptPanel, scanId, media, hasScript, audioUrl, voiceTakes, copy, mock, videoUrl, downloadUrl, renderJobId, renderError, renderStartedAt, social } = props;
@@ -292,6 +300,48 @@ export default function ScanWorkspace(props: StudioProps) {
     return () => clearInterval(timer);
   }, [processingKey]);
 
+  // Shorts take a thumbnail only after YouTube has processed them: ask until it's sent (about 20 minutes at most per visit).
+  const thumbWaiting = posts.find((p) => p.platform === "youtube" && p.status === "published");
+  const thumbWaitingId = thumbWaiting?.thumbnail_state === "waiting" ? thumbWaiting.id : null;
+  useEffect(() => {
+    if (!thumbWaitingId) return;
+    let tries = 0;
+    let running = false;
+    const timer = setInterval(async () => {
+      if (running) return;
+      if (++tries > 80) return clearInterval(timer);
+      running = true;
+      try {
+        const r = await call<{ waiting: boolean }>(`/api/scans/${scanId}/thumbnail/youtube`, { method: "POST" });
+        if (!r.waiting) setPosts((cur) => cur.map((p) => (p.id === thumbWaitingId ? { ...p, thumbnail_state: "set" } : p)));
+      } catch (e) {
+        // The server marks a refused thumbnail as failed; anything else is worth another try.
+        if (tries % 4 === 0 || /thumbnail|Short/.test(e instanceof Error ? e.message : "")) {
+          setError(e instanceof Error ? e.message : "The thumbnail couldn't be sent.");
+          router.refresh();
+        }
+      } finally {
+        running = false;
+      }
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [thumbWaitingId, scanId, router]);
+
+  const { name: productName, score: productScore } = props.product;
+  const thumbItems = useMemo(() => [{ n: 1, name: productName, score: productScore }], [productName, productScore]);
+
+  /** Writes the post copy and, unless one is saved, the Shorts thumbnail. A thumbnail problem never blocks the copy. */
+  async function writeCopy(): Promise<string | null> {
+    const thumb =
+      props.thumbnail.saved || !props.thumbnail.ready
+        ? null
+        : makeThumbnail(`/api/scans/${scanId}`, [props.product], props.thumbnail.photos, [1], true).catch(
+            (e) => `The thumbnail wasn't made: ${e instanceof Error ? e.message : "something went wrong."}`,
+          );
+    await postJson(`/api/scans/${scanId}/copy`, {});
+    return thumb;
+  }
+
   const [reveal, setReveal] = useState<RevealChoice>(props.scoreReveal);
 
   useEffect(() => {
@@ -415,7 +465,8 @@ export default function ScanWorkspace(props: StudioProps) {
             custom_lines: lines.filter((l) => l.enabled),
           });
         } else if (step === "social") {
-          await postJson(`/api/scans/${scanId}/copy`, {});
+          const remark = await writeCopy();
+          if (remark) return remark;
         } else if (step === "public") {
           await postJson(`/api/scans/${scanId}`, { is_public: true }, "PATCH");
         } else {
@@ -997,8 +1048,8 @@ export default function ScanWorkspace(props: StudioProps) {
               disabled={busy !== null || renderJobId !== null}
               onClick={() =>
                 run("copy", async () => {
-                  await postJson(`/api/scans/${scanId}/copy`, {});
-                  return "Social copy written. Edit it below, then copy it into the app.";
+                  const remark = await writeCopy();
+                  return `Social copy written. Edit it below, then copy it into the app.${remark ? ` ${remark}` : props.thumbnail.saved ? "" : " The thumbnail is in the YouTube tab."}`;
                 })
               }
             >
@@ -1134,6 +1185,12 @@ export default function ScanWorkspace(props: StudioProps) {
             </div>
           );
         })}
+        {/* Stays mounted on the other tabs, so unsaved changes aren't lost. */}
+        {copy.length > 0 && (
+          <div hidden={copyTab !== "youtube"}>
+            <ThumbnailMaker base={`/api/scans/${scanId}`} tall items={thumbItems} ranking={ONE} disabled={busy !== null} {...props.thumbnail} />
+          </div>
+        )}
       </section>
 
       {copy.length > 0 && (
@@ -1274,12 +1331,12 @@ export default function ScanWorkspace(props: StudioProps) {
                     onClick={() =>
                       run(`post-${platform}`, async () => {
                         const again = latest?.status === "published";
-                        const r = await call<{ id: string; status: StudioPost["status"]; permalink?: string | null }>(`/api/scans/${scanId}/post`, {
+                        const r = await call<{ id: string; status: StudioPost["status"]; permalink?: string | null; thumbnail_state?: StudioPost["thumbnail_state"] }>(`/api/scans/${scanId}/post`, {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
                           body: JSON.stringify({ platform, privacy: platform === "youtube" ? ytPrivacy : privacy, again, cover_seconds: Number(coverSeconds) || 1 }),
                         });
-                        setPosts((cur) => [{ id: r.id, platform, status: r.status, permalink: r.permalink ?? null, error: null, privacy: null }, ...cur]);
+                        setPosts((cur) => [{ id: r.id, platform, status: r.status, permalink: r.permalink ?? null, error: null, privacy: null, thumbnail_state: r.thumbnail_state ?? null }, ...cur]);
                         return r.status === "published" ? `Posted to ${label}.` : `Sent to ${label}. It's being processed; this page will update.`;
                       })
                     }
@@ -1314,6 +1371,14 @@ export default function ScanWorkspace(props: StudioProps) {
                       )}
                       {platform === "tiktok" && " Open TikTok to see it (private posts show on your profile)."}
                       {platform === "youtube" && " YouTube may take a few minutes to finish processing."}
+                      {platform === "youtube" &&
+                        (latest.thumbnail_state === "waiting"
+                          ? " Your thumbnail is sent as soon as it's done: keep this page open, or open it again later."
+                          : latest.thumbnail_state === "set"
+                            ? " Thumbnail sent."
+                            : latest.thumbnail_state === "failed"
+                              ? " The thumbnail wasn't accepted: use “Send thumbnail to YouTube” in Social Copy → YouTube to try again."
+                              : "")}
                     </>
                   )}
                   {latest.status === "failed" && `Failed: ${latest.error ?? "unknown error"}`}

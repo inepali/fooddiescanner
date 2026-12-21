@@ -486,6 +486,25 @@ export function youtubeThumbnailError(status: number, message: string): string {
   return `YouTube thumbnail upload failed (${status}): ${message}`;
 }
 
+/** Whether YouTube has finished processing an upload: a Short ignores a thumbnail sent before that. */
+export function mapYoutubeProcessing(body: Record<string, unknown>): "processing" | "ready" | "failed" | "gone" {
+  const item = (body.items as { processingDetails?: { processingStatus?: string }; status?: { uploadStatus?: string } }[] | undefined)?.[0];
+  if (!item) return "gone";
+  const upload = item.status?.uploadStatus;
+  if (upload === "deleted") return "gone";
+  if (upload === "failed" || upload === "rejected") return "failed";
+  const p = item.processingDetails?.processingStatus;
+  if (p === "failed" || p === "terminated") return "failed";
+  return p === "succeeded" || (!p && upload === "processed") ? "ready" : "processing";
+}
+
+export async function youtubeProcessing(token: string, videoId: string) {
+  const res = await fetch(`https://www.googleapis.com/youtube/v3/videos?${new URLSearchParams({ part: "processingDetails,status", id: videoId })}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return mapYoutubeProcessing(await readJson(res, "YouTube status"));
+}
+
 /** Sets a video's custom thumbnail (JPEG). Covered by the youtube.upload scope the app already asks for. */
 export async function youtubeSetThumbnail(token: string, videoId: string, jpeg: Buffer): Promise<void> {
   const res = await fetch(`https://www.googleapis.com/upload/youtube/v3/thumbnails/set?uploadType=media&videoId=${encodeURIComponent(videoId)}`, {
