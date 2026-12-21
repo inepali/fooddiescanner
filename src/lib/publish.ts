@@ -2,6 +2,7 @@ import { supabase } from "@/lib/supabase";
 import { HttpError } from "@/lib/http";
 import { getMedia, mediaUrl } from "@/lib/storage";
 import { liveToken } from "@/lib/social-accounts";
+import { getThumbnail } from "@/lib/comparisons";
 import { withPublicLink } from "@/lib/public-link";
 import { withDisclaimer, withPlatformDisclaimer } from "@/lib/disclaimer";
 import { SITE_URL } from "@/lib/site";
@@ -11,6 +12,7 @@ import {
   type Platform,
   type YouTubePrivacy,
   youtubeMetadata,
+  youtubeSetThumbnail,
   youtubeUpload,
   youtubeUrl,
   buildCaption,
@@ -119,7 +121,10 @@ export async function publishScan(id: string, platform: Platform, opts: PublishO
  * Posts a comparison's landscape (1920x1080) cut to YouTube as a regular video, not a Short:
  * no #Shorts tag, and the wide frame keeps YouTube from treating it as one.
  */
-export async function publishComparisonYouTube(id: string, opts: PublishOptions = {}): Promise<PublishedRow> {
+export async function publishComparisonYouTube(
+  id: string,
+  opts: PublishOptions = {},
+): Promise<PublishedRow & { thumbnail: "set" | "none" | "failed"; thumbnail_error?: string }> {
   const db = supabase();
   const { data: cmp } = await db.from("comparisons").select("video_path_landscape, social_copy").eq("id", id).maybeSingle();
   if (!cmp) throw new HttpError("Comparison not found.", 404);
@@ -170,5 +175,33 @@ export async function publishComparisonYouTube(id: string, opts: PublishOptions 
     .select("id, status, platform, permalink")
     .single();
   if (error) throw new Error(error.message);
-  return row as PublishedRow;
+
+  // The video is up and recorded by now, so a thumbnail problem is reported but never fails the post.
+  const { thumbnail } = await getThumbnail(db, id);
+  if (!thumbnail) return { ...(row as PublishedRow), thumbnail: "none" };
+  try {
+    await youtubeSetThumbnail(token, remoteId, await getMedia("images", thumbnail.path));
+    return { ...(row as PublishedRow), thumbnail: "set" };
+  } catch (e) {
+    return { ...(row as PublishedRow), thumbnail: "failed", thumbnail_error: e instanceof Error ? e.message : "Thumbnail upload failed." };
+  }
+}
+
+/** Sends the saved thumbnail to the comparison's latest YouTube post, without uploading the video again. */
+export async function sendComparisonThumbnail(id: string): Promise<void> {
+  const db = supabase();
+  const { thumbnail } = await getThumbnail(db, id);
+  if (!thumbnail) throw new HttpError("Save a thumbnail first.");
+  const { data: post } = await db
+    .from("social_posts")
+    .select("remote_id")
+    .eq("comparison_id", id)
+    .eq("platform", "youtube")
+    .eq("status", "published")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (!post?.remote_id) throw new HttpError("Post the video to YouTube first.");
+  const { token } = await liveToken("youtube");
+  await youtubeSetThumbnail(token, post.remote_id as string, await getMedia("images", thumbnail.path));
 }

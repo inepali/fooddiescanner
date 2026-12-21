@@ -1,6 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { HttpError, handler, json, paramId } from "@/lib/http";
-import { getComparison } from "@/lib/comparisons";
+import { getComparison, getThumbnail } from "@/lib/comparisons";
 import { parseCompareScript } from "@/lib/compare-script";
 import { deleteMedia } from "@/lib/storage";
 
@@ -46,6 +46,8 @@ export const DELETE = handler(async (_req, ctx) => {
   const db = supabase();
   const cmp = await getComparison(db, id);
   if (!cmp) return json({ ok: true });
+  const { thumbnail } = await getThumbnail(db, id);
+  if (thumbnail) await deleteMedia("images", thumbnail.path).catch(() => {});
   await Promise.all(
     [cmp.audio_path, cmp.video_path, cmp.video_path_landscape].filter((p): p is string => !!p).map((p) => deleteMedia("videos", p).catch(() => {})),
   );

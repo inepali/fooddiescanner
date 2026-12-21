@@ -4,9 +4,11 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import LargeTitle from "./LargeTitle";
+import ThumbnailMaker, { type ThumbnailProps } from "./ThumbnailMaker";
 import { TONES, DEFAULT_TONE, type Tone } from "@/lib/tones";
 import { DELIVERIES, DEFAULT_DELIVERY, type Delivery } from "@/lib/delivery";
 import { usePoll } from "@/lib/use-poll";
+import { makeThumbnail } from "@/lib/thumbnail-auto";
 import type { CompareScript } from "@/lib/compare-script";
 import type { CopyResult, SocialCopy } from "@/lib/copy";
 import { withHashtagsBeforeDisclaimer } from "@/lib/disclaimer";
@@ -31,6 +33,7 @@ type Props = {
   renderStartedAt: string | null;
   renderProgress: { stage?: string; percent?: number } | null;
   renderError: string | null;
+  thumbnail: ThumbnailProps;
 };
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -338,20 +341,36 @@ export default function CompareWorkspace(p: Props) {
       <section className={`${card} ${!p.script ? "opacity-50" : ""}`}>
         <h2 className="text-lg font-semibold">4. Social copy</h2>
         <p className="text-sm text-neutral-500">
-          Titles, descriptions and hashtags for TikTok, Instagram and YouTube. TikTok and Instagram tease the winner; YouTube gets chapters when the voiceover is done.
+          Titles, descriptions and hashtags for TikTok, Instagram and YouTube. TikTok and Instagram tease the winner; YouTube gets chapters when the voiceover is done, and a thumbnail (one you already saved is kept).
         </p>
         <button
           type="button"
           className={btn}
           disabled={!p.script || busy !== null}
-          onClick={() => run("copy", async () => void (await send(`/api/comparisons/${p.id}/copy`, {})))}
+          onClick={() =>
+            run("copy", async () => {
+              // Both take a few seconds, so side by side. A thumbnail problem never blocks the copy.
+              const thumb =
+                p.thumbnail.saved || !p.thumbnail.ready
+                  ? null
+                  : makeThumbnail(p.id, p.items, p.thumbnail.photos, p.script!.verdict.ranking).catch(
+                      (e) => `The thumbnail wasn't made: ${e instanceof Error ? e.message : "something went wrong."}`,
+                    );
+              await send(`/api/comparisons/${p.id}/copy`, {});
+              setNote(await thumb);
+            })
+          }
         >
           {busy === "copy" ? "Writing…" : p.socialCopy ? "Rewrite social copy" : "Generate social copy"}
         </button>
         {p.socialCopy && (
           <div className="space-y-3">
             {(["tiktok", "instagram", "youtube"] as const).map((pl) => (
-              <CopyCard key={pl} id={p.id} platform={pl} copy={p.socialCopy![pl]} disabled={busy !== null} hasLandscape={Boolean(p.landscapeUrl)} />
+              <CopyCard key={pl} id={p.id} platform={pl} copy={p.socialCopy![pl]} disabled={busy !== null} hasLandscape={Boolean(p.landscapeUrl)} hasThumbnail={Boolean(p.thumbnail.saved)}>
+                {pl === "youtube" && p.script && (
+                  <ThumbnailMaker id={p.id} items={p.items} ranking={p.script.verdict.ranking} disabled={busy !== null} {...p.thumbnail} />
+                )}
+              </CopyCard>
             ))}
           </div>
         )}
@@ -386,12 +405,16 @@ function CopyCard({
   copy,
   disabled,
   hasLandscape,
+  hasThumbnail,
+  children,
 }: {
   id: string;
   platform: keyof typeof PLATFORM_LABEL;
   copy: SocialCopy;
   disabled: boolean;
   hasLandscape: boolean;
+  hasThumbnail: boolean;
+  children?: React.ReactNode;
 }) {
   const router = useRouter();
   const [title, setTitle] = useState(copy.title);
@@ -420,9 +443,10 @@ function CopyCard({
     }
     setState("Uploading to YouTube… this can take a few minutes.");
     try {
-      const row = await send<{ permalink: string | null }>(`/api/comparisons/${id}/post`, { privacy: ytPrivacy, again });
+      const row = await send<{ permalink: string | null; thumbnail: "set" | "none" | "failed"; thumbnail_error?: string }>(`/api/comparisons/${id}/post`, { privacy: ytPrivacy, again });
       setPosted(row.permalink);
-      setState("Posted to YouTube");
+      setState(row.thumbnail === "failed" ? `Posted to YouTube, but without the thumbnail. ${row.thumbnail_error ?? ""}` : row.thumbnail === "set" ? "Posted to YouTube with your thumbnail" : "Posted to YouTube");
+      router.refresh();
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Posting failed.";
       if (/Post again/.test(msg) && confirm(`${msg}\n\nPost it again?`)) return postYouTube(true);
@@ -482,10 +506,12 @@ function CopyCard({
         )}
         {state && <span className="text-sm text-neutral-500">{state}</span>}
       </div>
+      {children}
       {platform === "youtube" && (
         <div className="space-y-2 border-t pt-2">
           <p className="text-xs text-neutral-500">
-            Posts the landscape (1920×1080) cut as a regular YouTube video, not a Short. Until Google audits the app, YouTube keeps it private.
+            Posts the landscape (1920×1080) cut as a regular YouTube video, not a Short. Until Google audits the app, YouTube keeps it private.{" "}
+            {hasThumbnail ? "Your saved thumbnail goes with it." : "No thumbnail saved yet: YouTube will pick a frame."}
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <select
