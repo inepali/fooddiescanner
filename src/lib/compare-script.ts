@@ -1,5 +1,6 @@
 import { generateText } from "./llm.ts";
-import { groupFor, pickCandidates } from "./script.ts";
+import { missingFact, parseOfficialCheck, type OfficialCheck, type OfficialFact } from "./references.ts";
+import { AGENCY_RULES, factsFor, groupFor, pickCandidates } from "./script.ts";
 import { DEFAULT_TONE, TONES, type Tone } from "./tones.ts";
 
 // A ~3-minute vertical comparison video of 2 to 4 scanned products: a hook, a quick
@@ -27,7 +28,7 @@ export type CompareVerdict = {
   /** One or two sentences for you (not spoken) on why. */
   summary: string;
 };
-export type CompareScript = { title: string; verdict: CompareVerdict; scenes: CompareScene[] };
+export type CompareScript = { title: string; verdict: CompareVerdict; scenes: CompareScene[]; /** The FDA/EFSA facts this script was given, each ingredient prefixed with its product. */ officialCheck?: OfficialCheck };
 
 export type CompareProduct = {
   name: string;
@@ -35,7 +36,13 @@ export type CompareProduct = {
   allergens: string[];
   ingredients: { name: string; score: number; reason: string | null }[];
   offFacts?: string | null;
+  officialCheck?: OfficialCheck;
 };
+
+/** Per product, only the agency facts worth saying: a 3-minute script has no room for plain listings. */
+function tellingFacts(p: CompareProduct): OfficialFact[] {
+  return factsFor(p.officialCheck, p.ingredients).filter((f) => f.useful).slice(0, 3);
+}
 
 /** About 2.5 spoken words per second: 3 minutes is roughly 450 words. */
 export const COMPARE_MIN_WORDS = 420;
@@ -73,10 +80,11 @@ export function buildComparePrompt(products: CompareProduct[], opts: { tone?: To
 ${p.offFacts ? `  - Open Food Facts: ${p.offFacts}\n` : ""}  - Best ingredients:
 ${list(c.best)}
   - Worst ingredients:
-${list(c.worst)}`;
+${list(c.worst)}${tellingFacts(p).map((f) => `\n  - Official reference: ${f.ingredient}: ${f.text}.`).join("")}`;
     })
     .join("\n\n");
 
+  const hasFacts = products.some((p) => tellingFacts(p).length > 0);
   const ranking = suggestedRanking(products);
   const forced = opts.forcedWinner && opts.forcedWinner >= 1 && opts.forcedWinner <= n ? opts.forcedWinner : null;
   const verdictRule = forced
@@ -91,7 +99,7 @@ FACTS (the only facts you may use)
 ${blocks}
 
 ${verdictRule}
-
+${hasFacts ? `\nOFFICIAL REFERENCES (the "Official reference" lines above, from the FDA and EFSA databases) are the ONLY agency facts you may state. REQUIRED: use at least one, in the round it fits best, in one short sentence naming the agency. ${AGENCY_RULES} A limit existing for one product's ingredient never decides a round by itself.\n` : ""}
 Return ONLY a JSON object (no markdown fences) shaped like:
 { "title": string, "verdict": { "winner": integer, "ranking": [integer, ...], "summary": string }, "scenes": [ { "section": "hook" | "intro" | "round" | "verdict" | "outro", "product": integer | null, "seconds": integer, "voiceover": string, "round": string (only on "round" scenes) } ] }
 
@@ -151,10 +159,12 @@ export function parseCompareScript(text: string, productCount: number): CompareS
   for (let i = 1; i <= productCount; i++) if (!ranking.includes(i)) ranking.push(i);
   const dedup = [...new Set(ranking)];
 
+  const officialCheck = parseOfficialCheck(data.officialCheck);
   return {
     title: typeof data.title === "string" && data.title.trim() ? data.title.trim().slice(0, 100) : "Which one wins?",
     verdict: { winner, ranking: dedup, summary: typeof v.summary === "string" ? v.summary.trim().slice(0, 500) : "" },
     scenes,
+    ...(officialCheck ? { officialCheck } : {}),
   };
 }
 
@@ -170,17 +180,27 @@ export function compareWordCount(script: CompareScript): number {
   return script.scenes.reduce((n, s) => n + (s.voiceover.trim() ? s.voiceover.trim().split(/\s+/).length : 0), 0);
 }
 
-/** Writes the script, retrying once with a nudge when the length misses by a lot. */
+/** Writes the script, retrying once with a nudge when the length misses by a lot or no agency fact is named. */
 export async function createCompareScript(products: CompareProduct[], opts: { tone?: Tone; forcedWinner?: number | null } = {}): Promise<CompareScript> {
   const prompt = buildComparePrompt(products, opts);
   let script = parseCompareScript(await generateText(prompt), products.length);
+  const facts = products.flatMap(tellingFacts);
   const words = compareWordCount(script);
-  if (words < COMPARE_MIN_WORDS - 60 || words > COMPARE_MAX_WORDS + 60) {
-    const nudge = `\n\nYOUR LAST DRAFT HAD ${words} WORDS. It must be between ${COMPARE_MIN_WORDS} and ${COMPARE_MAX_WORDS}. ${words < COMPARE_MIN_WORDS ? "Add depth to the rounds." : "Cut filler and merge scenes."}`;
+  const badLength = (n: number) => n < COMPARE_MIN_WORDS - 60 || n > COMPARE_MAX_WORDS + 60;
+  const missing = missingFact(compareNarration(script), facts);
+  if (badLength(words) || missing) {
+    const nudge = [
+      `\n\nYOUR LAST DRAFT HAD ${words} WORDS. It must be between ${COMPARE_MIN_WORDS} and ${COMPARE_MAX_WORDS}.`,
+      badLength(words) ? (words < COMPARE_MIN_WORDS ? "Add depth to the rounds." : "Cut filler and merge scenes.") : "",
+      missing ? `It also never named the agency behind an official reference. Work this into a round: ${missing.ingredient}: ${missing.text}.` : "",
+    ].filter(Boolean).join(" ");
     try {
       const retry = parseCompareScript(await generateText(prompt + nudge), products.length);
       const rw = compareWordCount(retry);
-      if (Math.abs(rw - 450) < Math.abs(words - 450)) script = retry;
+      const problems = (s: CompareScript, n: number) => Number(badLength(n)) + Number(missingFact(compareNarration(s), facts) !== null);
+      const before = problems(script, words);
+      const after = problems(retry, rw);
+      if (after < before || (after === before && Math.abs(rw - 450) < Math.abs(words - 450))) script = retry;
     } catch {
       // keep the first draft
     }
@@ -189,5 +209,13 @@ export async function createCompareScript(products: CompareProduct[], opts: { to
   if (forced && forced >= 1 && forced <= products.length && script.verdict.winner !== forced) {
     script.verdict = { ...script.verdict, winner: forced, ranking: [forced, ...script.verdict.ranking.filter((x) => x !== forced)] };
   }
-  return script;
+  const { officialCheck: _fromModel, ...rest } = script; // only our own lookup is ever saved
+  if (!products.some((p) => p.officialCheck)) return rest;
+  return {
+    ...rest,
+    officialCheck: {
+      ok: products.every((p) => p.officialCheck?.ok !== false),
+      facts: products.flatMap((p) => tellingFacts(p).map((f) => ({ ...f, ingredient: `${p.name}: ${f.ingredient}` }))),
+    },
+  };
 }

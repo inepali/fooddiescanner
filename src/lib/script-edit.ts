@@ -57,6 +57,7 @@ export function applyEdits(previous: VideoScript, input: unknown): VideoScript {
     ...(previous.hook ? { hook: previous.hook } : {}),
     ...(onScreenHook ? { onScreenHook } : {}),
     ...(searchPhrase ? { searchPhrase } : {}),
+    ...(previous.officialCheck ? { officialCheck: previous.officialCheck } : {}),
   };
 }
 
@@ -92,6 +93,7 @@ ${i.instruction ? `CREATOR'S REQUEST: ${i.instruction.slice(0, 300)}` : "Make it
 RULES
 - Spoken words only: no emoji, no stage directions, no hashtags, no numeric score.
 - Health statements stay cautious ("may", "can"); no disease claims, no "detox", no scare tactics. Invent no numbers or studies.
+- Keep any sentence that names the FDA or Europe's food safety agency accurate: same agency, same numbers.
 - Keep it balanced and unbiased: no loaded words ("shocking", "hiding", "toxic", "clean", "junk"), no hype, no alarm.
 - Keep any call to action or question that is already there, and never name or hint at the next product to be scanned.
 

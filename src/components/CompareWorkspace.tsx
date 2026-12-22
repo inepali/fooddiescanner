@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import LargeTitle from "./LargeTitle";
+import OfficialFacts from "./OfficialFacts";
 import ThumbnailMaker, { type ThumbnailProps } from "./ThumbnailMaker";
 import { TONES, DEFAULT_TONE, type Tone } from "@/lib/tones";
 import { DELIVERIES, DEFAULT_DELIVERY, type Delivery } from "@/lib/delivery";
@@ -194,6 +195,7 @@ export default function CompareWorkspace(p: Props) {
             <p className={`text-sm ${words < 400 || words > 560 ? "text-amber-700" : "text-neutral-500"}`}>
               {words} words · about {mmss(words / 2.5)} spoken (target 3:00)
             </p>
+            <OfficialFacts check={p.script.officialCheck} text={lines.join(" ")} />
             <ol className="space-y-2">
               {p.script.scenes.map((s, i) => (
                 <li key={i} className="space-y-1">
