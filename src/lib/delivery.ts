@@ -19,9 +19,9 @@ export const DELIVERIES = {
     label: "Steady",
     settings: { stability: 0.8, similarity_boost: 0.75, style: 0, use_speaker_boost: true },
   },
-  // Faster and livelier, for 15-20 s short videos: about 10% quicker than normal speech.
+  // Faster and livelier, about 10% quicker (can pull a script under one minute) than normal speech.
   punchy: {
-    label: "Punchy (faster, for short videos)",
+    label: "Punchy (faster; check the video stays past 1 minute)",
     settings: { stability: 0.35, similarity_boost: 0.8, style: 0.35, use_speaker_boost: true, speed: 1.1 },
   },
 } as const;

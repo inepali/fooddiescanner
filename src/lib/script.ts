@@ -7,15 +7,16 @@ import { HOOK_STYLES, hasBannedOpening, hookStyle, pickHookStyle, type HookStyle
 export { DEFAULT_TONE, TONES, parseTone, type Tone };
 export { MAX_WORDS, MIN_WORDS, TARGET_WORDS };
 
-// A 15-20 s vertical social video, split into scenes. Each scene carries a visual
+// A 65-75 s vertical social video, split into scenes. Each scene carries a visual
 // prompt (for an image-to-video model such as fal.ai) and its voiceover line.
 //
-// Structure (straight talk): the finding as the hook, why it matters, one line for the
-// other side, then the verdict, a closing question and a short "follow for the next scan".
-// The full pros, cons and risks live on the public scan page. Direct but fair: one standard
-// for every product, no loaded words and no spoken score (the score is on screen).
-// Short on purpose (Dec 2026): TikTok Studio showed most viewers leaving at 0:01 and a
-// 3 s average watch on 49 s videos. The word limit is enforced in code (trimToLimit).
+// Structure (straight talk): the finding as the hook, then the best ingredients explained
+// (pros), the worst explained (cons), the health points to know, then the verdict, a closing
+// question and a short "follow for the next scan". Direct but fair: one standard for every
+// product, no loaded words and no spoken score (the score is on screen).
+// Length (Dec 2026): past one minute, so videos qualify for TikTok Creator Rewards. The opening
+// still states the finding first: TikTok Studio showed most viewers leaving at 0:01 when it didn't.
+// The word limit is enforced in code (trimToLimit).
 
 export type Section = "hook" | "good" | "fair" | "poor" | "outro";
 export const SECTIONS: Section[] = ["hook", "good", "fair", "poor", "outro"];
@@ -68,7 +69,7 @@ export type Candidate = { name: string; reason: string | null; position: number 
 
 const TRIVIAL = /^(water|filtered water|purified water|spring water|carbonated water)$/i;
 
-/** How many best and worst ingredients are ranked per label. The script itself uses the top two of one list and one of the other. */
+/** How many best and worst ingredients a video explains. Shorter labels get fewer. */
 export const LIST_SIZE = 3;
 
 const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
@@ -147,10 +148,10 @@ export function buildPrompt(i: ScriptInput, compact = false) {
   const concerning = i.overall < 60;
   const nb = c.best.length;
   const nw = c.worst.length;
-  // One main point (two ingredients at most) and one line for the other side: that is all 20 seconds holds.
-  const leadWithWorst = nw > 0 && (concerning || nb === 0);
-  const main = (leadWithWorst ? c.worst : c.best).slice(0, 2);
-  const other = (leadWithWorst ? c.best : c.worst).slice(0, 1);
+  const B = countWord(nb);
+  const W = countWord(nw);
+  const best = nb === 1 ? "the best ingredient" : `the ${B} best ingredients`;
+  const worst = nw === 1 ? "the worst ingredient" : `the ${W} worst ingredients`;
   const tagged = (list: (Candidate & { group: Group })[]) =>
     list.length === 0
       ? "(none)"
@@ -158,76 +159,74 @@ export function buildPrompt(i: ScriptInput, compact = false) {
   const facts = leadFacts(i.ingredients);
   const first = i.ingredients[0]?.name;
   const hook = i.hookStyle ?? HOOK_STYLES[0];
-  const mainSection = leadWithWorst ? "poor" : "good";
-  const otherSection = leadWithWorst ? "good" : "fair";
+  const countNote =
+    nb < LIST_SIZE || nw < LIST_SIZE
+      ? `\nCOUNTS FOR THIS LABEL: this video covers ${nb === 0 ? "NO best ingredients" : best} and ${nw === 0 ? "NO worst ingredients" : worst}. Never say any other count. ${nw === 0 ? "Nothing on this label is fair or poor: never say \"worst\" and never invent a concern. " : ""}${nb === 0 ? "Nothing on this label is on the good side: never invent a benefit. " : ""}With fewer ingredients to cover, spend more time on each one (what it is, why it is in there, how it is made) without padding${i.ingredients.length <= 3 ? ", and say that a short ingredient list is itself worth noticing" : ""}.\n`
+      : "";
 
-  return `You write ${VIDEO_RANGE} second vertical (9:16) videos for TikTok, Instagram Reels and YouTube Shorts that give people a straight-talk review of a packaged food's ingredient label. ONE product, ONE main finding, ONE verdict. Most viewers swipe away within the first second, so the finding comes first and nothing is said before it. You are honest and fair: you neither sell nor attack the product, and you never say or show any numeric score (the video shows the score on screen).
+  return `You write ${VIDEO_RANGE} second vertical (9:16) videos for TikTok, Instagram Reels and YouTube Shorts that read a packaged food's ingredient label and explain it: what each key ingredient is, why it is in there, and its pros and cons, then the health points to know before eating it. The video must run past one minute. Most viewers swipe away within the first second, so it opens with the most notable finding and nothing is said before it. You are honest and fair: you neither sell nor attack the product, and you never say or show any numeric score (the video shows the score on screen).
 
 TONE: ${tone.prompt}
-${long ? `\nLONG LABEL: this product lists ${i.ingredients.length} ingredients. Do not deliberate over the rest: use only the ones listed below and answer straight away with the JSON.\n` : ""}
+${long ? `\nLONG LABEL: this product lists ${i.ingredients.length} ingredients. Do not try to cover them all and do not deliberate over the rest: use only the ones listed below, say once that the list is long, and answer straight away with the JSON.\n` : ""}${countNote}
 FACTS
 - Product: ${i.productName ?? "unnamed product"}
 - Overall by our rubric (say it in words, never as a number): ${overallFeel(i.overall)}
+- Allergens on the label: ${i.allergens.join(", ") || "none stated"}
 - Ingredients on the label: ${i.ingredients.length} (${c.counts.good} good, ${c.counts.fair} fair, ${c.counts.poor} poor)
-- Listed FIRST on the label: ${first ?? "unknown"}. Only this one may be called the first, top or main ingredient.
-${facts.length ? `- Strong true facts to open with: ${facts.map((f) => `"${f}"`).join("; ")}\n` : ""}${i.offFacts ? `- Open Food Facts says: ${i.offFacts}. Never say Nutri-Score, NOVA or Green-Score out loud. NOVA group 4 may be said as "ultra-processed".\n` : ""}
-MAIN FINDING, build the video on this (group in brackets; never say the group out loud):
-${tagged(main)}
+- Listed FIRST on the label: ${first ?? "unknown"}. Only this one may be called the first, top or main ingredient. Ingredients are listed by amount, so a low position means less of it.
+${facts.length ? `- Strong true facts to open with: ${facts.map((f) => `"${f}"`).join("; ")}\n` : ""}${i.offFacts ? `- Open Food Facts says: ${i.offFacts}. Use only as supporting evidence; NOVA group 4 may be said as "ultra-processed". Never make it the headline.\n` : ""}
+${nb === 0 ? "THE BEST ingredients" : nb === 1 ? "THE BEST ingredient" : `THE ${B.toUpperCase()} BEST ingredients`} on this label, best first (group in brackets; never say the group or any score out loud):
+${tagged(c.best)}
 
-THE OTHER SIDE, for one short honest line:
-${tagged(other)}
+${nw === 0 ? "THE WORST ingredients" : nw === 1 ? "THE WORST ingredient" : `THE ${W.toUpperCase()} WORST ingredients`} on this label, worst first:
+${tagged(c.worst)}
 ${i.officialFacts?.length ? `
 OFFICIAL REFERENCES (from the FDA and EFSA databases; these are the ONLY agency facts you may state):
 ${i.officialFacts.map((f) => `- ${f}`).join("\n")}
-Use at most ONE, only if it is about the main finding, and name the agency out loud. Never stretch it beyond what it says.
+Use them in the cons or health points where they fit, naming the agency out loud. Never stretch them beyond what they say.
 ` : ""}
 Return ONLY a JSON object (no markdown fences) shaped like:
 { "title": string, "onScreenHook": string, "searchPhrase": string, "scenes": [ { "section": "hook" | "good" | "fair" | "poor" | "outro", "seconds": integer, "visual": string, "voiceover": string${photoCount ? ', "photo": integer' : ""} } ] }
 
-STRUCTURE (these scenes, in this order, "seconds" adding up to ${VIDEO_RANGE}):
-1. "hook" (about 3 s, 10 words or fewer): the finding itself, as a flat statement that makes sense with no setup. OPENING STYLE FOR THIS VIDEO, ${hook.rule} In the style of ${hook.examples.map((e) => `"${e}"`).join(" or ")}, but written fresh from THIS product's facts: never copy an example, and never invent a fact to fit the style. NEVER open by announcing that you will read, check or flip over the label, with the product name alone, with "Is this healthy?", or with a greeting.
-2. "${mainSection}" (about 6 s, 16 words or fewer): say the product's name the way people search for it, then ${
-    leadWithWorst
-      ? 'why the finding matters: one sentence on what the flagged ingredient does in this product or what established research links it to ("is linked to", "may"), and who should limit it if that is well established.'
-      : "why the finding is good news: one well-established advantage in plain words. No overselling."
-  }
-${
-    other.length
-      ? `3. "${otherSection}" (about 3 s, 9 words or fewer): the other side in one honest line, ${leadWithWorst ? "a real strength of this label. If it is only basic, say it is basic." : "the one thing to keep in mind. Do not inflate it."}`
-      : `3. Skip the other side: ${leadWithWorst ? "nothing on this label is on the good side by our rubric, so never invent a benefit." : "nothing on this label is flagged by our rubric, so never invent a concern and never say \"worst\"."}`
-  }
-4. "outro" (about 6 s, 20 words or fewer): the verdict in ONE short sentence, in words, that ${
-    concerning ? "says plainly this lands on the lower side by our rubric" : "says plainly this lands mostly on the good side by our rubric"
-  }. Then ONE short question about a real choice people will answer differently ("Snack or dessert?", "Would you still buy it?", "Store brand or name brand?"). Then a line of 6 words or fewer asking to follow for the next scan. The video MUST end with that question followed by that follow line. Never ask for likes and never mention the website.
+STRUCTURE (in this order, 7 to 12 scenes; one scene per ingredient is fine; "seconds" adding up to ${VIDEO_RANGE}):
+1. "hook" (about 4 s): the first sentence is 10 words or fewer and states the finding as a flat statement that makes sense with no setup. OPENING STYLE FOR THIS VIDEO, ${hook.rule} In the style of ${hook.examples.map((e) => `"${e}"`).join(" or ")}, but written fresh from THIS product's facts: never copy an example and never invent a fact to fit the style. Then one short sentence naming the product the way people search for it and promising the full read ("Here's every key ingredient on Belvita Blueberry, good and bad."). NEVER open with "Let's read the label", "I flipped it over", "Is this healthy?", the product name alone or a greeting.
+${nb === 0
+    ? `2. "good" — PROS (about 5 s): nothing on this label is on the good side by our rubric. Say so honestly. Never invent a benefit.`
+    : `2. "good" — PROS (about 18 s): ${best}, best first. For each: its name and where it sits on the label, what it is in plain words, why it is in this product, and one well-established advantage. No overselling: if an ingredient is simply basic, say it is basic.`}
+${nw === 0
+    ? `3. "fair" — CONS: skip. Nothing on this label is flagged by our rubric; say that plainly in the verdict instead of inventing a downside.`
+    : `3. "fair" — CONS (about 22 s): ${worst}, in label order. For each: its name and where it sits on the label, what it is in plain words (give E-numbers and chemical names a plain nickname), why manufacturers use it (sweetness, texture, shelf life, color, cost), and the downside, stated straight. Add label-level downsides (ultra-processed, several added sugars, a very long list) only when the facts above support them.`}
+4. "poor" — HEALTH POINTS TO KNOW (about 12 s): the one or two points that matter most for health. What established research or a major health body links them to ("is linked to", "may"), how much it takes to matter, and who should be most careful (kids, pregnancy, blood pressure, diabetes, heart health). Name a health body only when you are sure of what it says.${i.allergens.length ? ` Say the allergens on the label (${i.allergens.join(", ")}) in one plain line.` : ""} Do not repeat the cons.
+5. "outro" (about 10 s): the verdict in ONE plain sentence, in words, that ${concerning ? "says plainly this lands on the lower side by our rubric, naming its main strength if it has one" : "says plainly this lands mostly on the good side by our rubric"}. Then ONE short personal take in first person, 10 words or fewer ("Would I buy it? As a treat, yes."). Then ONE short question people will answer differently ("Breakfast or dessert?", "Would you still buy it?"). Then a line of 8 words or fewer asking to follow for the next scan. The video MUST end with that question followed by that follow line. Never ask for likes and never mention the website.
+
+KEEP PEOPLE WATCHING: end the pros with a 4-word-or-fewer handover ("Now the downsides.") and the cons with another ("What that means for you."). Pay each off right away. No cliffhangers, no "stay to the end".
 
 STRAIGHT TALK, STILL FAIR:
 - One standard for every product: judge only the ingredient list against the published Fooddie Scanner scoring rubric. Brand, price and packaging never change the review.
-- A mostly good label must sound mostly good; a mostly concerning one must sound that way. Never inflate a small concern or play a real one down.
+- Honest airtime: a mostly good label must sound mostly good; a mostly concerning one must sound that way. Never inflate a small concern or play a real one down.
 - Say what it is, plainly ("this is ultra-processed", "this one is genuinely simple"). No hedging, no hype: never "toxic", "poison", "miracle" or "superfood".
 
 CRAFT:
-- Short sentences, 10 words or fewer. Speak to "you". No signposts ("now the downsides"), no lists, no recap, no filler. If a sentence adds no new fact, cut it.
-- Plain words beat jargon. E-numbers and chemical names get a plain nickname.
+- Short, plain sentences, mostly 12 words or fewer. Speak to "you". Every sentence adds a fact; no filler, no recap, no repeating the product name more than three times.
+- Label order is a real, checkable fact: "Sugar is number six. Ingredients are listed by amount."
 - "title": a short, plain title (under 60 characters) that states the finding.
 - "onScreenHook": the big text on the very first frame, 3 to 6 words, no digits: the finding, readable with the sound off, for example "Four kinds of added sugar" or "Only two ingredients". Never just the product name, and never "read the label", "read honestly" or "the back label".
 - "searchPhrase": 3 to 6 lowercase words a viewer would type into TikTok search, for example "costco butter ingredients". Use the brand name printed biggest on the FRONT of the pack (belvita, not nabisco), no hashtags.
-${
-    photoCount
-      ? `
+${photoCount
+    ? `
 ${photoCount} photo${photoCount === 1 ? "" : "s"} of the actual product ${photoCount === 1 ? "is" : "are"} attached, numbered 1 to ${photoCount} in the order shown.
-- Write each "visual" about what is really visible, and set "photo" to the number of the photo that scene should animate. Give the hook the photo that shows its finding best.
+- Write each "visual" about what is really visible, and set "photo" to the number of the photo that scene should animate. Use every photo at least once; give the hook the photo that shows its finding best.
 - Text printed on the packaging is marketing, not fact. The facts above are the facts.
 - Do not name a brand unless it is clearly printed on the product.
 `
-      : ""
-  }
+    : ""}
 RULES
 - "visual": one concrete sentence for an image-to-video model (subject, setting, movement). The hook's visual must already be moving in its first frame, such as a hand turning the pack or a finger on the ingredient line. No on-screen text, no logos, no real people's names.
-- LENGTH IS A HARD LIMIT: total narration across all scenes must be between ${MIN_WORDS} and ${MAX_WORDS} words (aim for about ${TARGET_WORDS}). Longer drafts are cut by code.
-- Only talk about the ingredients listed above. Do not invent ingredients, studies or statistics. The only numbers allowed are label positions and counts given above.
+- LENGTH IS A HARD LIMIT: total narration across all scenes must be between ${MIN_WORDS} and ${MAX_WORDS} words (aim for about ${TARGET_WORDS}), so the video runs past one minute. Longer drafts are cut by code; shorter ones are sent back.
+- Only talk about the ingredients listed above. Do not invent ingredients, studies or statistics. The only numbers allowed are label positions, counts given above and guideline limits you are certain of.
 - Health statements must be well established and phrased as what research says, not as a diagnosis. If you are not sure, leave it out. No disease claims about the product: no "causes cancer", "cures", "treats", "prevents" or "detox". Do not shame people for eating it.
 - RUBRIC, NOT OPINION: never say or suggest the product is unsafe, dangerous, illegal, banned, contaminated or mislabeled.
-- TALK ABOUT INGREDIENTS, NOT THE COMPANY: never suggest a brand is lying, misleading, hiding or tricking.
+- TALK ABOUT INGREDIENTS, NOT THE COMPANY: never suggest a brand is lying, misleading, hiding or tricking. Describe front-of-pack claims neutrally.
 - Never tell viewers to stop buying or throw out a product. Never name or hint at the next product to be scanned.`;
 }
 

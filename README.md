@@ -146,11 +146,11 @@ The phone UI follows iOS conventions: system font, grey grouped background, whit
 
 Rating badges stack top to bottom at the bottom-left. The score ring is on screen from the first frame; the real number and arc appear at the time you pick (right away, the default since Dec 2026 because the score is part of the hook; or 10 s, 15 s, 25 s, or the last 10 s, with a "?" until then). Each rating badge (NOVA, Nutri-Score, Green-Score) pops in the moment the narrator says its name; one never spoken appears with the score. The script prompt asks the AI to name each one once. Videos made earlier must be generated again.
 
-## Short videos (15–20 s, Dec 2026)
+## Single-product videos (65–75 s, Dec 2026)
 
-Views were stalling at ~150 per video. TikTok Studio showed most viewers leaving at 0:01 (3.2 s average on a 49 s video), so single-product videos are now one finding, one verdict, 15–20 s.
+Videos run past one minute so they qualify for TikTok Creator Rewards. TikTok Studio showed most viewers leaving at 0:01 (3.2 s average on a 49 s video) when the video opened with setup, so the opening always states the finding first.
 
-- **Script:** 36–52 words (aim 45): the finding, why it matters, one line for the other side, the verdict, a question and a follow line. Setup openers ("Let's read the label", "I flipped it over") are refused. Drafts with problems go back to the model with a list of fixes; after three tries `finishScript` cuts whole sentences until it fits, so the limit always holds (hand-edited lines are never cut).
+- **Script:** 170–205 words (aim 185): the finding, up to three best ingredients explained (pros), up to three worst explained (cons), health points, the verdict, a question and a follow line. Setup openers ("Let's read the label", "I flipped it over") are refused. Drafts with problems go back to the model with a list of fixes; after three tries `finishScript` cuts whole sentences until it fits (hand-edited lines are never cut). The editor warns below 170 words, since the video may end under a minute. Renders refuse a voiceover over 90 s (`MAX_VIDEO_SECONDS`).
 - **Label facts:** `src/lib/label-facts.ts` works out true opening facts in code (number of added sugars, first ingredient, short list) and removes any false "X is the first ingredient" claim from scripts and captions.
 - **Score only:** the NOVA / Nutri-Score / Green-Score cards are no longer burned into scan videos; they stay on the public page. Allergens moved from the voiceover to the captions.
 - **After render changes, redeploy the worker** (`worker/README.md`), or videos keep rendering with the old code.

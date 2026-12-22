@@ -1,4 +1,4 @@
-// The one-second hook rules (Dec 2026): finding first, 15-20 s enforced in code, no false "first ingredient" claims.
+// The one-second hook rules (Dec 2026): finding first, word limit enforced in code, no false "first ingredient" claims.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HOOK_STYLES, hasBannedOpening } from "./hooks.ts";
@@ -24,13 +24,15 @@ const old: VideoScript = {
     scene("outro", "By our scoring rubric, this one sits on the lower side, though whole grains are its real strength. Would you still buy it? Follow for the next label check."),
   ],
 };
+const filler = (n: number) => Array.from({ length: n }, (_, k) => `Rolled oats are number two on the list, fact ${k}.`).join(" ");
 const good: VideoScript = {
   title: "Belvita: four kinds of added sugar",
   onScreenHook: "Four kinds of added sugar",
   scenes: [
-    scene("hook", "Four kinds of added sugar in one breakfast biscuit."),
-    scene("poor", "Belvita Blueberry. High added sugar is linked to weight gain and tooth decay."),
-    scene("good", "Real whole grains are listed first, though."),
+    scene("hook", "Four kinds of added sugar in one breakfast biscuit. Here's every key ingredient on Belvita Blueberry."),
+    scene("good", filler(8)),
+    scene("fair", filler(8)),
+    scene("poor", "High added sugar is linked to weight gain and tooth decay."),
     scene("outro", "By our rubric, it lands on the lower side. Breakfast or dessert? Follow for the next scan."),
   ],
 };
@@ -77,7 +79,7 @@ test("the old belVita script is sent back; the new shape passes", () => {
   const problems = scriptProblems(old, input).join("\n");
   assert.match(problems, /setup, not a finding/);
   assert.match(problems, /onScreenHook/);
-  assert.match(problems, /too long/);
+  assert.match(problems, /too short/); // 134 words: under a minute
   assert.deepEqual(scriptProblems(good, input), []);
 });
 
@@ -88,9 +90,14 @@ test("the word limit always holds, and the finding, question and follow line sta
   assert.ok(narration(done).startsWith("Four kinds of added sugar in Nabisco Breakfast Biscuits."));
   assert.ok(hasClosingCta(narration(done)));
   assert.match(narration(done), /lower side/);
-  const mine: VideoScript = { title: "t", scenes: [scene("hook", "Hi."), { ...scene("poor", "word ".repeat(80).trim()), edited: true }, scene("outro", "Ok. Buy it? Follow for more.")] };
+  const mine: VideoScript = { title: "t", scenes: [scene("hook", "Hi."), { ...scene("poor", "word ".repeat(300).trim()), edited: true }, scene("outro", "Ok. Buy it? Follow for more.")] };
   assert.equal(narration(trimToLimit(mine)), narration(mine)); // your own words are never cut
   assert.equal(trimToLimit(good).scenes[0], good.scenes[0]);
+  const long: VideoScript = { ...good, scenes: good.scenes.map((sc) => (sc.section === "good" ? { ...sc, voiceover: filler(40) } : sc)) };
+  const cut = trimToLimit(long);
+  assert.ok(wordCount(cut) <= MAX_WORDS, `${wordCount(cut)} words`);
+  assert.equal(cut.scenes[0], good.scenes[0]);
+  assert.ok(hasClosingCta(narration(cut)));
 });
 
 import { videoFileSlug } from "./render-options.ts";

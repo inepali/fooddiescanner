@@ -48,20 +48,20 @@ test("script: hook fields are parsed and cleaned", () => {
   assert.equal(estimatedSeconds(s), spokenSeconds(13));
 });
 
-test("script: prompt is finding-first, 15-20 s, one main point, no spoken score", () => {
+test("script: prompt is finding-first, past one minute, pros and cons explained, no spoken score", () => {
   const ings = Array.from({ length: 10 }, (_, i) => ({ name: `I${i}`, score: 95 - i * 9, reason: null }));
   const p = buildPrompt({ productName: "Kirkland Butter", overall: 38, allergens: [], ingredients: ings });
-  assert.match(p, /15-20 second vertical/);
+  assert.match(p, /65-75 second vertical/);
+  assert.match(p, /must run past one minute/);
   assert.match(p, new RegExp(`between ${MIN_WORDS} and ${MAX_WORDS} words`));
-  assert.match(p, /ONE main finding/);
   assert.match(p, /"onScreenHook"/);
   assert.match(p, /"searchPhrase"/);
-  assert.match(p, /MAIN FINDING[^]*I9 \[poor\][^]*THE OTHER SIDE[^]*I0 \[good\]/); // a low scorer leads with the concern
+  assert.match(p, /THE THREE BEST[^]*THE THREE WORST/);
+  assert.match(p, /PROS[^]*CONS[^]*HEALTH POINTS[^]*verdict/);
   assert.match(p, /Listed FIRST on the label: I0\./);
-  assert.match(p, /never ask for likes/i);
+  assert.match(p, /Never ask for likes/);
   assert.doesNotMatch(p, /\b38\b/);
   assert.equal(hasBannedOpening("Kirkland butter: every ingredient explained."), true);
-  assert.equal(hasBannedOpening("Every ingredient explained."), true);
   assert.equal(hasBannedOpening("Costco's butter isn't just cream."), false);
 });
 
@@ -166,9 +166,9 @@ test("captions: hook over the first 3 s, short disclaimer as a small line at the
 });
 
 test("length guard and voice preset", () => {
-  assert.equal(maxVideoSeconds(undefined), 45);
+  assert.equal(maxVideoSeconds(undefined), 90);
   assert.equal(maxVideoSeconds("50"), 50);
-  assert.equal(maxVideoSeconds("nope"), 45);
+  assert.equal(maxVideoSeconds("nope"), 90);
   const body = speechBody("Hi", "punchy") as { voice_settings: { speed: number } };
   assert.equal(body.voice_settings.speed, 1.1);
 });

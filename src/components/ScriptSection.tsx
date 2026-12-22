@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { Section, VideoScript } from "@/lib/script";
 import { DEFAULT_TONE, TONES, type Tone } from "@/lib/tones";
-import { MAX_SPOKEN_SECONDS, MAX_WORDS, MIN_WORDS, spokenSeconds } from "@/lib/video-length";
+import { MAX_SPOKEN_SECONDS, MAX_WORDS, MIN_WORDS, VIDEO_RANGE, spokenSeconds } from "@/lib/video-length";
 
 const SECTION_CHIP: Record<string, { label: string; cls: string }> = {
   hook: { label: "Hook", cls: "bg-neutral-100 text-neutral-700" },
@@ -62,7 +62,7 @@ export default function ScriptSection({
     const tooLong = secs > MAX_SPOKEN_SECONDS;
     return (
       <p className={`text-xs ${tooLong ? "font-medium text-red-600" : n < MIN_WORDS ? "text-amber-700" : "text-neutral-500"}`}>
-        {n} words · about {secs}s spoken (aim for {MIN_WORDS}–{MAX_WORDS} words, 15–20 s){tooLong ? " · too long: cut a finding before making the voice" : ""}
+        {n} words · about {secs}s spoken (aim for {MIN_WORDS}–{MAX_WORDS} words, {VIDEO_RANGE} s){tooLong ? " · too long: cut a sentence before making the voice" : n < MIN_WORDS ? " · may end under 1 minute, which TikTok Creator Rewards doesn\u2019t pay on" : ""}
       </p>
     );
   };
