@@ -2,6 +2,7 @@ import { generateText, TOO_LONG, type LlmImage } from "./llm.ts";
 import { DEFAULT_TONE, TONES, parseTone, type Tone } from "./tones.ts";
 import { MAX_WORDS, MIN_WORDS, TARGET_WORDS, VIDEO_RANGE, spokenSeconds } from "./video-length.ts";
 import { dropFalseFirst, falseFirstClaim, leadFacts, sentences } from "./label-facts.ts";
+import { missingFact, parseOfficialCheck, pickFacts, saysAgency, type OfficialCheck, type OfficialFact } from "./references.ts";
 import { HOOK_STYLES, hasBannedOpening, hookStyle, pickHookStyle, type HookStyle, type HookStyleId } from "./hooks.ts";
 
 export { DEFAULT_TONE, TONES, parseTone, type Tone };
@@ -35,6 +36,8 @@ export type VideoScript = {
   onScreenHook?: string;
   /** What a viewer would type into TikTok search (3-6 words), spoken in the hook and reused in captions. */
   searchPhrase?: string;
+  /** The FDA/EFSA facts this script was given (or that the lookup failed), shown under the script in the app. */
+  officialCheck?: OfficialCheck;
 };
 
 export type ScriptInput = {
@@ -44,8 +47,8 @@ export type ScriptInput = {
   ingredients: { name: string; score: number; reason: string | null }[];
   /** Open Food Facts cross-check, when the product was matched. */
   offFacts?: string | null;
-  /** Official FDA/EFSA facts for ingredients on this label, one line each (references.ts). */
-  officialFacts?: string[];
+  /** Official FDA/EFSA facts for ingredients on this label (references.ts). */
+  officialCheck?: OfficialCheck;
   /** Photos of the real product sent with the request, numbered from 1 in the prompt. */
   photos?: LlmImage[];
   tone?: Tone;
@@ -124,6 +127,17 @@ export function pickCandidates(ings: ScriptInput["ingredients"]): Record<Group, 
   };
 }
 
+/** The agency facts a script gets: the worst ingredients' first, then the best ones'. A limit on a good ingredient is never pushed as a warning. */
+export function factsFor(check: OfficialCheck | undefined, ings: ScriptInput["ingredients"], max = 8): OfficialFact[] {
+  const c = pickCandidates(ings);
+  const good = new Set(ings.filter((x) => groupFor(x.score) === "good").map((x) => x.name));
+  const facts = (check?.facts ?? []).map((f) => (good.has(f.ingredient) ? { ...f, useful: false } : f));
+  return pickFacts(facts, [...c.worst, ...c.best].map((x) => x.name), max);
+}
+
+/** How every prompt explains the agency facts, so both video types follow the same rules. */
+export const AGENCY_RULES = `Say "the FDA" for FDA and "Europe's food safety agency" for EFSA (viewers don't know the letters). Never stretch a fact beyond what it says. A daily limit is NOT a finding about this product: labels don't say how much is in it, so never say or hint that a serving goes over the limit. An FDA listing or "GRAS" is not worth airtime by itself.`;
+
 function overallFeel(overall: number): string {
   return overall >= 70 ? "mostly on the good side" : overall >= 45 ? "a mixed bag" : "mostly on the concerning side";
 }
@@ -159,6 +173,8 @@ export function buildPrompt(i: ScriptInput, compact = false) {
   const facts = leadFacts(i.ingredients);
   const first = i.ingredients[0]?.name;
   const hook = i.hookStyle ?? HOOK_STYLES[0];
+  const official = factsFor(i.officialCheck, i.ingredients);
+  const mustSay = official.filter((f) => f.useful);
   const countNote =
     nb < LIST_SIZE || nw < LIST_SIZE
       ? `\nCOUNTS FOR THIS LABEL: this video covers ${nb === 0 ? "NO best ingredients" : best} and ${nw === 0 ? "NO worst ingredients" : worst}. Never say any other count. ${nw === 0 ? "Nothing on this label is fair or poor: never say \"worst\" and never invent a concern. " : ""}${nb === 0 ? "Nothing on this label is on the good side: never invent a benefit. " : ""}With fewer ingredients to cover, spend more time on each one (what it is, why it is in there, how it is made) without padding${i.ingredients.length <= 3 ? ", and say that a short ingredient list is itself worth noticing" : ""}.\n`
@@ -180,10 +196,10 @@ ${tagged(c.best)}
 
 ${nw === 0 ? "THE WORST ingredients" : nw === 1 ? "THE WORST ingredient" : `THE ${W.toUpperCase()} WORST ingredients`} on this label, worst first:
 ${tagged(c.worst)}
-${i.officialFacts?.length ? `
+${official.length ? `
 OFFICIAL REFERENCES (from the FDA and EFSA databases; these are the ONLY agency facts you may state):
-${i.officialFacts.map((f) => `- ${f}`).join("\n")}
-Use them in the cons or health points where they fit, naming the agency out loud. Never stretch them beyond what they say.
+${official.map((f) => `- ${f.useful ? "[SAY ONE OF THESE] " : ""}${f.ingredient}: ${f.text}.`).join("\n")}
+${mustSay.length ? "REQUIRED: put exactly one of the facts marked [SAY ONE OF THESE] in the cons or health points, in one short sentence that names the agency out loud and uses the ingredient's label name. It may be about an ingredient outside the best and worst lists.\n" : ""}${AGENCY_RULES}
 ` : ""}
 Return ONLY a JSON object (no markdown fences) shaped like:
 { "title": string, "onScreenHook": string, "searchPhrase": string, "scenes": [ { "section": "hook" | "good" | "fair" | "poor" | "outro", "seconds": integer, "visual": string, "voiceover": string${photoCount ? ', "photo": integer' : ""} } ] }
@@ -223,7 +239,7 @@ ${photoCount} photo${photoCount === 1 ? "" : "s"} of the actual product ${photoC
 RULES
 - "visual": one concrete sentence for an image-to-video model (subject, setting, movement). The hook's visual must already be moving in its first frame, such as a hand turning the pack or a finger on the ingredient line. No on-screen text, no logos, no real people's names.
 - LENGTH IS A HARD LIMIT: total narration across all scenes must be between ${MIN_WORDS} and ${MAX_WORDS} words (aim for about ${TARGET_WORDS}), so the video runs past one minute. Longer drafts are cut by code; shorter ones are sent back.
-- Only talk about the ingredients listed above. Do not invent ingredients, studies or statistics. The only numbers allowed are label positions, counts given above and guideline limits you are certain of.
+- Only talk about the ingredients listed above. Do not invent ingredients, studies or statistics. The only numbers allowed are label positions, counts given above, the official references above and guideline limits you are certain of.
 - Health statements must be well established and phrased as what research says, not as a diagnosis. If you are not sure, leave it out. No disease claims about the product: no "causes cancer", "cures", "treats", "prevents" or "detox". Do not shame people for eating it.
 - RUBRIC, NOT OPINION: never say or suggest the product is unsafe, dangerous, illegal, banned, contaminated or mislabeled.
 - TALK ABOUT INGREDIENTS, NOT THE COMPANY: never suggest a brand is lying, misleading, hiding or tricking. Describe front-of-pack claims neutrally.
@@ -276,6 +292,7 @@ export function parseScript(text: string): VideoScript {
   const hook = hookStyle(typeof data.hook === "string" ? data.hook : undefined)?.id;
   const onScreenHook = cleanOnScreenHook(data.onScreenHook);
   const searchPhrase = cleanSearchPhrase(data.searchPhrase);
+  const officialCheck = parseOfficialCheck(data.officialCheck);
   return {
     title,
     scenes,
@@ -283,6 +300,7 @@ export function parseScript(text: string): VideoScript {
     ...(hook ? { hook } : {}),
     ...(onScreenHook ? { onScreenHook } : {}),
     ...(searchPhrase ? { searchPhrase } : {}),
+    ...(officialCheck ? { officialCheck } : {}),
   };
 }
 
@@ -433,7 +451,9 @@ export async function createScript(rawInput: ScriptInput): Promise<VideoScript> 
   const style = rawInput.hookStyle ?? pickHookStyle(rawInput.recentHooks);
   const input = { ...rawInput, hookStyle: style };
   const result = await writeScript(input);
-  return { ...result, hook: style.id };
+  const { officialCheck: _fromModel, ...script } = result; // only our own lookup is ever saved
+  const check = input.officialCheck;
+  return { ...script, hook: style.id, ...(check ? { officialCheck: { ok: check.ok, facts: factsFor(check, input.ingredients) } } : {}) };
 }
 
 const FILLER_HOOK = /\b(read (?:the|this|it|honestly)|read before|back label|the label|the back|let'?s|ingredients? check|label check|pros and cons)\b/i;
@@ -462,6 +482,8 @@ export function scriptProblems(script: VideoScript, input: ScriptInput): string[
   const counts = labelCounts(input.ingredients);
   const countError = wrongCount(script, counts.best, counts.worst);
   if (countError) out.push(`Wrong count: ${countError}`);
+  const missing = missingFact(narration(script), factsFor(input.officialCheck, input.ingredients));
+  if (missing) out.push(`It never names the agency behind an official fact. Add this to the cons or health points in one short sentence, and cut something else to stay inside the word limit: ${missing.ingredient}: ${missing.text}.`);
   const words = wordCount(script);
   if (words > MAX_WORDS || words < MIN_WORDS) {
     out.push(`It has ${words} words, which is ${words > MAX_WORDS ? "too long" : "too short"}. Write between ${MIN_WORDS} and ${MAX_WORDS} words in total (aim for ${TARGET_WORDS}).`);
@@ -472,7 +494,8 @@ export function scriptProblems(script: VideoScript, input: ScriptInput): string[
 /**
  * Makes sure a script fits the word limit by dropping whole sentences, least important first: extra
  * sentences in the middle (last ones first), then in the hook, then whole middle scenes. The opening
- * finding, the verdict, the closing question and the follow line always stay.
+ * finding, the verdict, the closing question and the follow line always stay. A sentence naming the
+ * FDA or EFSA goes last of all the extras.
  */
 export function trimToLimit(script: VideoScript, max = MAX_WORDS): VideoScript {
   const rows = script.scenes.map((sc) => ({ sc, parts: sentences(sc.voiceover).map((x) => x.trim()).filter(Boolean) }));
@@ -483,7 +506,9 @@ export function trimToLimit(script: VideoScript, max = MAX_WORDS): VideoScript {
   while (count() > max) {
     const wordy = middle.filter((r) => r.parts.length > 1).sort((a, b) => b.parts.join(" ").length - a.parts.join(" ").length)[0];
     if (wordy) {
-      wordy.parts.pop();
+      // The last sentence that doesn't carry an agency fact (never the scene's first, unless it's the only choice).
+      const at = wordy.parts.findLastIndex((x, n) => n > 0 && !saysAgency(x));
+      wordy.parts.splice(at > 0 ? at : saysAgency(wordy.parts[0]) ? wordy.parts.length - 1 : 0, 1);
       continue;
     }
     // Between the verdict (first sentence) and the closing question.

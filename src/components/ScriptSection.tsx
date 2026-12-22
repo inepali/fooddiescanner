@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import OfficialFacts from "@/components/OfficialFacts";
 import type { Section, VideoScript } from "@/lib/script";
 import { DEFAULT_TONE, TONES, type Tone } from "@/lib/tones";
 import { MAX_SPOKEN_SECONDS, MAX_WORDS, MIN_WORDS, VIDEO_RANGE, spokenSeconds } from "@/lib/video-length";
@@ -334,6 +335,7 @@ export default function ScriptSection({
               )}
             </div>
           )}
+          <OfficialFacts check={initial.officialCheck} text={initial.scenes.map((s) => s.voiceover).join(" ")} />
           <ol className="space-y-3">
             {initial.scenes.map((s, i) => (
               <li key={i} className="rounded-2xl bg-white p-3 text-sm">

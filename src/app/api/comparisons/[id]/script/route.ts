@@ -1,6 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { HttpError, handler, json, paramId } from "@/lib/http";
-import { getComparison, loadCompareProducts } from "@/lib/comparisons";
+import { getComparison, loadCompareProducts, withOfficialFacts } from "@/lib/comparisons";
 import { createCompareScript } from "@/lib/compare-script";
 import { parseTone } from "@/lib/script";
 
@@ -20,7 +20,7 @@ export const POST = handler(async (req, ctx) => {
   const forced = Number.isInteger(w) && w >= 1 && w <= cmp.scan_ids.length ? w : null;
   let products;
   try {
-    products = await loadCompareProducts(db, cmp.scan_ids);
+    products = await withOfficialFacts(db, await loadCompareProducts(db, cmp.scan_ids));
   } catch (e) {
     throw new HttpError(e instanceof Error ? e.message : "A product is missing.");
   }

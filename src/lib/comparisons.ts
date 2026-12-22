@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { offFactsLine } from "./script";
+import { fetchOfficialFacts } from "./references";
 import type { CompareProduct } from "./compare-script";
 
 export type ComparisonRow = {
@@ -25,6 +26,11 @@ export async function getComparison(db: SupabaseClient, id: string): Promise<Com
   const { data, error } = await db.from("comparisons").select(COMPARISON_COLUMNS).eq("id", id).maybeSingle();
   if (error) throw new Error(`Could not load the comparison: ${error.message}`);
   return (data as ComparisonRow | null) ?? null;
+}
+
+/** Adds each product's FDA/EFSA facts. Only the script needs them, so other users of loadCompareProducts skip the lookup. */
+export async function withOfficialFacts(db: SupabaseClient, products: CompareProduct[]): Promise<CompareProduct[]> {
+  return Promise.all(products.map(async (p) => ({ ...p, officialCheck: await fetchOfficialFacts(db, p.ingredients.map((x) => x.name)) })));
 }
 
 /** The facts the script is written from, in the comparison's product order. Throws if a scan is missing or not analyzed. */

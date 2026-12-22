@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
-import { fetchReferenceFacts } from "@/lib/references";
+import { fetchOfficialFacts } from "@/lib/references";
 import { createScript, offFactsLine, parseScript, parseTone, type VideoScript } from "@/lib/script";
 import { applyEdits } from "@/lib/script-edit";
 import { HttpError, handler, json, paramId } from "@/lib/http";
@@ -10,7 +10,8 @@ import { getMedia } from "@/lib/storage";
 import type { LlmImage } from "@/lib/llm";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+// Up to 3 drafts when one misses a rule.
+export const maxDuration = 180;
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -87,13 +88,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     .single();
 
   try {
-    const officialFacts = await fetchReferenceFacts(db, (ings ?? []).map((i) => i.raw_name as string));
+    const officialCheck = await fetchOfficialFacts(db, (ings ?? []).map((i) => i.raw_name as string));
     const script = await createScript({
       productName: scan.product_name,
       overall: scan.overall_score,
       allergens: scan.allergens ?? [],
       offFacts: offFactsLine(scan.off_data),
-      officialFacts,
+      officialCheck,
       photos,
       tone,
       recentHooks,
