@@ -7,7 +7,7 @@ import { latestVideo } from "./queries";
 import { parseScript, wordCount } from "./script";
 import { VIDEO_DISCLAIMER_SHORT } from "./disclaimer";
 import { MAX_WORDS, MIN_WORDS, maxVideoSeconds } from "./video-length";
-import { FOOTAGE_OVERRUN_SECONDS, hookText, pickMusic } from "./render-options";
+import { FOOTAGE_OVERRUN_SECONDS, hookText, pickMusic, videoFileSlug } from "./render-options";
 import { buildAss } from "./captions";
 import { assignSources, planFootage, planSegments, type PhotoRef } from "./timeline";
 import { RING_CENTER, RING_SIZE, buildFfmpegArgs, probeDuration, runFfmpeg, type RenderProgress, type RenderSegment } from "./render";
@@ -190,7 +190,8 @@ export async function runRender(scanId: string, jobId: string, reveal: RevealCho
     if (progressError instanceof Cancelled) throw progressError;
 
     await report("Uploading", 92, true);
-    const key = `scans/${scanId}/final-${Date.now()}.mp4`;
+    // A keyword file name, since platforms that fetch the video by URL may read it.
+    const key = `scans/${scanId}/${videoFileSlug(script.searchPhrase, scan?.product_name as string | null | undefined)}-${Date.now()}.mp4`;
     await putMedia("videos", key, await readFile(outFile), "video/mp4");
     const saved = await db.from("videos").update({ video_path: key }).eq("id", video.id);
     if (saved.error) throw new Error(`Saving the video failed: ${saved.error.message}`);

@@ -31,3 +31,19 @@ export function hookText(onScreenHook: string | undefined, productName: string |
   const text = (onScreenHook ?? "").trim() || (productName ?? "").trim();
   return text.split(/\s+/).filter(Boolean).slice(0, 6).join(" ");
 }
+
+/**
+ * A keyword file name for the final video, such as "belvita-blueberry-ingredients": TikTok and
+ * YouTube may read the uploaded file's name. Built from the script's search phrase, else the product name.
+ */
+export function videoFileSlug(searchPhrase: string | null | undefined, productName: string | null | undefined): string {
+  const words = (s: string | null | undefined) => (s ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
+  let parts = words(searchPhrase);
+  if (parts.length === 0) {
+    parts = words(productName).slice(0, 6);
+    if (parts.length) parts.push("ingredients");
+  }
+  let slug = "";
+  for (const p of parts) if ((slug ? slug.length + 1 : 0) + p.length <= 60) slug = slug ? `${slug}-${p}` : p; else break;
+  return slug || "ingredient-check";
+}

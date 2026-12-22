@@ -92,3 +92,13 @@ test("the word limit always holds, and the finding, question and follow line sta
   assert.equal(narration(trimToLimit(mine)), narration(mine)); // your own words are never cut
   assert.equal(trimToLimit(good).scenes[0], good.scenes[0]);
 });
+
+import { videoFileSlug } from "./render-options.ts";
+
+test("video file names carry the search words", () => {
+  assert.equal(videoFileSlug("belvita blueberry breakfast biscuits ingredients", "Nabisco Breakfast Biscuits"), "belvita-blueberry-breakfast-biscuits-ingredients");
+  assert.equal(videoFileSlug(undefined, "Kirkland Signature Organic Reduced-Fat Milk, Half Gallon (2 pack)"), "kirkland-signature-organic-reduced-fat-milk-ingredients");
+  assert.equal(videoFileSlug("", null), "ingredient-check");
+  assert.equal(videoFileSlug("Crème brûlée yogurt!", null), "creme-brulee-yogurt");
+  assert.ok(videoFileSlug("a ".repeat(50), null).length <= 60);
+});

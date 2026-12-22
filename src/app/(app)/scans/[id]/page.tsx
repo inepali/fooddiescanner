@@ -19,6 +19,7 @@ import { isRenderStale } from "@/lib/render";
 import type { CopyRow, MediaRow, VoiceoverRow } from "@/lib/db-types";
 import NavBar from "@/components/NavBar";
 import { parseReveal } from "@/lib/reveal";
+import { videoFileSlug } from "@/lib/render-options";
 import ScanWorkspace, { type StudioCopy, type StudioPost, type StudioMedia, type VoiceTake } from "@/components/ScanWorkspace";
 
 export const dynamic = "force-dynamic";
@@ -136,7 +137,7 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
   const finalPath = (video?.video_path as string | null) ?? null;
   const videoUrl = finalPath ? await mediaUrl("videos", finalPath) : null;
   const downloadUrl = finalPath
-    ? await mediaUrl("videos", finalPath, 3600, `${(scan.product_name ?? "ingredient-check").replace(/[^a-z0-9]+/gi, "-").toLowerCase()}.mp4`)
+    ? await mediaUrl("videos", finalPath, 3600, `${videoFileSlug(latestScript?.searchPhrase, scan.product_name)}.mp4`)
     : null;
   // Every saved voice take, oldest first so "Take 1" stays Take 1.
   const { data: takeData } = await db
