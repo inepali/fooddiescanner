@@ -30,11 +30,12 @@ const published = (q: any) => q.eq("is_public", true).eq("status", "analyzed").n
 async function toCards(db: SupabaseClient, scans: ScanRow[]): Promise<ScanCard[]> {
   if (scans.length === 0) return [];
   const ids = scans.map((s) => s.id);
-  const [{ data, error }, { data: media }] = await Promise.all([
+  const [{ data, error }, { data: media, error: mediaError }] = await Promise.all([
     db.from("scan_ingredients").select("scan_id, raw_name, score").in("scan_id", ids),
     db.from("scan_media").select("id, scan_id, kind, storage_path, sort_order").in("scan_id", ids).in("kind", ["product_image", "label"]),
   ]);
   if (error) throw new Error(`Could not load ingredients: ${error.message}`);
+  if (mediaError) throw new Error(`Could not load photos: ${mediaError.message}`);
   const covers = coverRowsByScan((media ?? []) as { id: string; scan_id: string; kind: string; storage_path: string; sort_order: number }[]);
   const byScan = new Map<string, IngRow[]>();
   for (const row of (data ?? []) as IngRow[]) {
@@ -199,6 +200,16 @@ export async function orEmpty<T>(load: () => Promise<T>, fallback: T): Promise<T
     console.error("[library]", err instanceof Error ? err.message : err);
     return fallback;
   }
+}
+
+/**
+ * For the pages cached for a day (home, /c, /c/<slug>): falls back only when Supabase isn't configured,
+ * e.g. a preview build. A real failure throws, so Next.js keeps serving the last good page and tries
+ * again, instead of caching an empty library until tomorrow.
+ */
+export async function orEmptyIfUnconfigured<T>(load: () => Promise<T>, fallback: T): Promise<T> {
+  const configured = process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return configured ? load() : fallback;
 }
 
 /** How many public scans each subcategory has (slug → count). Untagged scans are not counted. */

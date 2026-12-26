@@ -9,6 +9,11 @@ export const maxDuration = 60;
 // Tags a batch of analyzed scans that have no category yet (the History page calls it until none are left).
 export const POST = handler(async () => {
   const result = await categorizeUntagged(supabase(), 10);
-  if (result.tagged > 0) revalidatePath("/c", "layout");
+  if (result.tagged > 0) {
+    revalidatePath("/");
+    revalidatePath("/c");
+    // Every category page. The (site) route group has to be in the path for a [slug] pattern to match.
+    revalidatePath("/(site)/c/[slug]", "page");
+  }
   return json(result);
 });

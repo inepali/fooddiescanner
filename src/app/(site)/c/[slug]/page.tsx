@@ -4,11 +4,11 @@ import { notFound } from "next/navigation";
 import ScanCard from "@/components/site/ScanCard";
 import SortToggle from "@/components/site/SortToggle";
 import { supabase } from "@/lib/supabase";
-import { categoryCounts, categoryScans, orEmpty, type ScanCard as Card } from "@/lib/library";
+import { categoryCounts, categoryScans, orEmptyIfUnconfigured, type ScanCard as Card } from "@/lib/library";
 import { findCategory, slugsFor } from "@/lib/categories";
 
-// Rebuilt at most every 5 minutes (and right away when a scan's category or public page changes).
-export const revalidate = 300;
+// Cached for a day; every change to a public scan refreshes it right away (src/lib/refresh-public.ts).
+export const revalidate = 86400;
 
 export function generateStaticParams() {
   return [];
@@ -33,8 +33,8 @@ export default async function CategoryPage({ params }: Props) {
   const ref = findCategory(slug);
   if (!ref) return notFound();
   const [scans, counts] = await Promise.all([
-    orEmpty(() => categoryScans(supabase(), slugsFor(ref), "new"), []),
-    orEmpty(() => categoryCounts(supabase()), new Map<string, number>()),
+    orEmptyIfUnconfigured(() => categoryScans(supabase(), slugsFor(ref), "new"), []),
+    orEmptyIfUnconfigured(() => categoryCounts(supabase()), new Map<string, number>()),
   ]);
   const name = ref.sub?.name ?? ref.aisle.name;
   const byScore = [...scans].sort((a, b) => b.score - a.score || b.createdAt.localeCompare(a.createdAt));

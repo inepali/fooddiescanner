@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { revalidatePath } from "next/cache";
 import { HttpError, handler, json, paramId } from "@/lib/http";
+import { scanCategory } from "@/lib/library";
+import { refreshPublicPages } from "@/lib/refresh-public";
 import { deleteMedia, putMedia } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
 
@@ -51,8 +52,6 @@ export const POST = handler(async (req, ctx) => {
     await deleteMedia("images", current.storage_path).catch(() => {});
   }
 
-  revalidatePath(`/p/${id}`);
-  revalidatePath("/");
-  revalidatePath("/search");
+  refreshPublicPages(id, await scanCategory(db, id));
   return json({ ok: true, replaced: Boolean(current) });
 });

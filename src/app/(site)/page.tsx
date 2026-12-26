@@ -2,14 +2,14 @@ import Link from "next/link";
 import SearchBar from "@/components/site/SearchBar";
 import ScanCard from "@/components/site/ScanCard";
 import { supabase } from "@/lib/supabase";
-import { BAND_LABEL, BAND_STYLE, categoryCounts, libraryStats, mostFlagged, orEmpty, recentScans } from "@/lib/library";
+import { BAND_LABEL, BAND_STYLE, categoryCounts, libraryStats, mostFlagged, orEmptyIfUnconfigured, recentScans } from "@/lib/library";
 import type { Band } from "@/lib/scoring";
 import ContactForm from "@/components/site/ContactForm";
 import AisleGrid from "@/components/site/AisleGrid";
 import { MAX_MEMBER_VIDEOS, POINTS, VIDEO_MAX_S, VIDEO_MIN_S } from "@/lib/member-scan";
 
-// Rebuilt at most every 5 minutes, so a scan you make public shows up shortly after.
-export const revalidate = 300;
+// Cached for a day; every change to a public scan refreshes it right away (src/lib/refresh-public.ts).
+export const revalidate = 86400;
 
 const BANDS: { band: Band; range: string; text: string }[] = [
   { band: "great", range: "80–100", text: "Whole, minimally processed ingredients." },
@@ -110,10 +110,10 @@ const wrap = "mx-auto max-w-6xl px-5 sm:px-8";
 
 export default async function Home() {
   const [recent, flagged, stats, counts] = await Promise.all([
-    orEmpty(() => recentScans(supabase(), 6), []),
-    orEmpty(() => mostFlagged(supabase(), 6), []),
-    orEmpty(() => libraryStats(supabase()), { products: 0, ingredients: 0 }),
-    orEmpty(() => categoryCounts(supabase()), new Map<string, number>()),
+    orEmptyIfUnconfigured(() => recentScans(supabase(), 6), []),
+    orEmptyIfUnconfigured(() => mostFlagged(supabase(), 6), []),
+    orEmptyIfUnconfigured(() => libraryStats(supabase()), { products: 0, ingredients: 0 }),
+    orEmptyIfUnconfigured(() => categoryCounts(supabase()), new Map<string, number>()),
   ]);
   const chips = flagged.slice(0, 5).map((f) => f.name);
 

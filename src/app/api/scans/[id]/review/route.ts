@@ -1,5 +1,7 @@
 import { HttpError, handler, json, paramId } from "@/lib/http";
+import { scanCategory } from "@/lib/library";
 import { acceptedMessage, submissionKind } from "@/lib/member-scan";
+import { refreshPublicPages } from "@/lib/refresh-public";
 import { supabase } from "@/lib/supabase";
 
 // Admin only (behind the admin login): review a member's scan or video submission.
@@ -23,6 +25,8 @@ export const POST = handler(async (req, ctx) => {
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new HttpError("Member submission not found.", 404);
+  // Rejecting takes it off the public pages right away; approving can put it on them.
+  refreshPublicPages(id, await scanCategory(db, id));
 
   if (body.status === "approved") {
     const { error: noteError } = await db.from("member_notifications").upsert(

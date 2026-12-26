@@ -1,23 +1,12 @@
-import { revalidatePath } from "next/cache";
 import { supabase } from "@/lib/supabase";
 import { HttpError, handler, json, paramId } from "@/lib/http";
 import { deleteScan } from "@/lib/delete-scan";
-import { findCategory, isSubSlug } from "@/lib/categories";
+import { isSubSlug } from "@/lib/categories";
 import { categorizeScan } from "@/lib/categorize";
+import { scanCategory } from "@/lib/library";
+import { refreshPublicPages } from "@/lib/refresh-public";
 
 export const runtime = "nodejs";
-
-/** Refreshes the scan's public page and its directory pages. */
-function refresh(id: string, ...categories: (string | null | undefined)[]) {
-  revalidatePath(`/p/${id}`);
-  revalidatePath("/c");
-  for (const slug of categories) {
-    const c = findCategory(slug);
-    if (!c) continue;
-    revalidatePath(`/c/${c.aisle.slug}`);
-    if (c.sub) revalidatePath(`/c/${c.sub.slug}`);
-  }
-}
 
 // Sets (or clears) the product name or the category, or turns the public report page on or off.
 // { category: "auto" } asks the AI to pick one again.
@@ -38,7 +27,7 @@ export const PATCH = handler(async (req, ctx) => {
       const { error } = await db.from("scans").update({ category }).eq("id", id);
       if (error) throw new Error(error.message);
     }
-    refresh(id, before.category as string | null, category);
+    refreshPublicPages(id, before.category as string | null, category);
     return json({ category });
   }
 
@@ -46,8 +35,7 @@ export const PATCH = handler(async (req, ctx) => {
     const { data, error } = await supabase().from("scans").update({ is_public: body.is_public }).eq("id", id).select("is_public").maybeSingle();
     if (error) throw new Error(error.message);
     if (!data) throw new HttpError("Scan not found.", 404);
-    const { data: row } = await supabase().from("scans").select("category").eq("id", id).maybeSingle();
-    refresh(id, row?.category as string | null);
+    refreshPublicPages(id, await scanCategory(supabase(), id));
     return json({ is_public: data.is_public });
   }
 
@@ -63,14 +51,15 @@ export const PATCH = handler(async (req, ctx) => {
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new HttpError("Scan not found.", 404);
-  revalidatePath(`/p/${id}`);
+  refreshPublicPages(id, await scanCategory(supabase(), id));
   return json({ product_name: data.product_name });
 });
 
 // Deletes the scan, all its data and its stored photos, clips, voiceovers and videos.
 export const DELETE = handler(async (_req, ctx) => {
   const id = await paramId(ctx);
+  const category = await scanCategory(supabase(), id); // read before the row is gone
   const result = await deleteScan(supabase(), id);
-  revalidatePath(`/p/${id}`);
+  refreshPublicPages(id, category);
   return json({ ok: true, ...result });
 });
