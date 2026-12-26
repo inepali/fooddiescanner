@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import AisleGrid from "@/components/site/AisleGrid";
 import SearchBar from "@/components/site/SearchBar";
 import { supabase } from "@/lib/supabase";
-import { categoryCounts, orEmpty } from "@/lib/library";
+import { categoryCounts, orEmptyIfUnconfigured } from "@/lib/library";
 
-// Rebuilt at most every 5 minutes (and right away when a scan's category or public page changes).
-export const revalidate = 300;
+// Cached for a day; every change to a public scan refreshes it right away (src/lib/refresh-public.ts).
+export const revalidate = 86400;
 
 export const metadata: Metadata = {
   title: "Browse food labels by category",
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default async function CategoriesPage() {
-  const counts = await orEmpty(() => categoryCounts(supabase()), new Map<string, number>());
+  const counts = await orEmptyIfUnconfigured(() => categoryCounts(supabase()), new Map<string, number>());
   return (
     <div className="mx-auto max-w-6xl px-5 pb-24 pt-8 sm:px-8">
       <div className="flex flex-col items-center gap-6 pb-12 text-center">

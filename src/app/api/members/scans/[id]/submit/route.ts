@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { analyzeScan } from "@/lib/analyze-scan";
 import { HttpError, json, paramId } from "@/lib/http";
+import { scanCategory } from "@/lib/library";
 import { memberHandler, ownScan, type OwnScan } from "@/lib/member-routes";
 import { PART_LABELS, dailySubmitLimit, missingParts, nextSubmitAt, normalizeProductName, videoTotalProblem, waitText } from "@/lib/member-scan";
+import { refreshPublicPages } from "@/lib/refresh-public";
 import { copyMedia } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
 
@@ -106,5 +108,6 @@ export const POST = memberHandler(async (req, member, ctx) => {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     return NextResponse.json({ error: body.error ?? "Couldn’t read that label." }, { status: res.status });
   }
+  refreshPublicPages(scan.id, await scanCategory(db, scan.id));
   return json({ id: scan.id });
 });
